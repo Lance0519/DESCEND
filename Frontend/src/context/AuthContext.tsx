@@ -142,19 +142,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const sb = getSupabase()
     if (!sb) return
 
-    void sb.auth.getSession().then(({ data }) => {
-      if (!active) return
-      if (data.session?.access_token) {
-        sessionStorage.setItem('descend-supabase-access-token', data.session.access_token)
-        void applySessionUser(data.session.user).catch(() => {
-          if (active) setUser(null)
-        })
-      } else {
-        sessionStorage.removeItem('descend-supabase-access-token')
-        setUser(null)
-      }
-      setLoading(false)
-    })
+    void sb.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (!active) return
+        if (data.session?.access_token) {
+          sessionStorage.setItem('descend-supabase-access-token', data.session.access_token)
+          try {
+            await applySessionUser(data.session.user)
+          } catch {
+            if (active) setUser(null)
+          }
+        } else {
+          sessionStorage.removeItem('descend-supabase-access-token')
+          setUser(null)
+        }
+        if (active) setLoading(false)
+      })
+      .catch(() => {
+        if (active) {
+          setUser(null)
+          setLoading(false)
+        }
+      })
 
     const { data: sub } = sb.auth.onAuthStateChange((_event, session) => {
       if (!active) return

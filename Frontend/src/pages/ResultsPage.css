@@ -215,12 +215,17 @@
   width: 100%;
   min-height: 52px;
   margin-top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
   background: var(--color-primary);
   color: #fff;
   border: none;
   border-radius: 8px;
   font-size: 17px;
   font-weight: 700;
+  cursor: pointer;
 }
 
 .results__print-meta {
@@ -239,9 +244,22 @@
 }
 
 .results__save--ok {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
   background: var(--color-primary-light);
   border-color: var(--color-primary-border);
   color: var(--color-primary-dark);
+}
+
+.results__save-dash-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  text-decoration: underline;
+  white-space: nowrap;
 }
 
 .results__save--fail {

@@ -1,19 +1,37 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { UserPlus } from 'lucide-react'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Info, UserPlus } from 'lucide-react'
 import { AuthNavBar } from '../components/AuthNavBar'
 import { PageBackground } from '../components/PageBackground'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage } from '../context/LanguageContext'
+import { getPendingGuestRedirectPath } from '../hooks/useCloudSave'
 import { authErrorMessage } from '../lib/authErrors'
+import { setCloudSaveConsent } from '../lib/cloudSaveConsent'
 import './AuthForm.css'
+
+function isExistingAccountError(err: unknown): boolean {
+  const raw = err instanceof Error ? err.message.toLowerCase() : ''
+  return (
+    raw.includes('already_registered') ||
+    raw.includes('already registered') ||
+    raw.includes('already been registered') ||
+    raw.includes('user already exists')
+  )
+}
 
 export function RegisterPage() {
   const { t } = useLanguage()
-  const { signUp, configured } = useAuth()
+  const { user, loading: authLoading, signUp, configured } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const redirectTarget = searchParams.get('redirect') || '/dashboard'
+
+  const rawRedirect = searchParams.get('redirect')
+  const pendingPath = getPendingGuestRedirectPath()
+  const redirectTarget = rawRedirect || pendingPath || '/dashboard'
+  const isSavingResult =
+    rawRedirect === '/results' || rawRedirect === '/management' || Boolean(pendingPath)
+
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -26,6 +44,19 @@ export function RegisterPage() {
   const [busy, setBusy] = useState(false)
 
   const consentsReady = termsAccepted && healthConsent && ageConfirmed
+
+  if (!authLoading && user) {
+    return <Navigate to={redirectTarget} replace />
+  }
+
+  function buildLoginUrl(options?: { withEmail?: boolean; existing?: boolean }) {
+    const params = new URLSearchParams()
+    if (redirectTarget !== '/dashboard') params.set('redirect', redirectTarget)
+    if (options?.withEmail && email.trim()) params.set('email', email.trim())
+    if (options?.existing) params.set('existing', '1')
+    const query = params.toString()
+    return query ? `/login?${query}` : '/login'
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -42,6 +73,9 @@ export function RegisterPage() {
         return
       }
       if (!configured) throw new Error('Supabase is not configured')
+      if (isSavingResult) {
+        setCloudSaveConsent('yes')
+      }
       const { needsEmailConfirm } = await signUp(email, password, displayName, {
         terms_accepted: true,
         health_consent_accepted: true,
@@ -52,18 +86,29 @@ export function RegisterPage() {
         setInfo(`${t.checkEmailTitle}. ${t.checkEmailText} ${t.checkEmailNext}`)
         return
       }
-      navigate(redirectTarget)
+      navigate(redirectTarget, { replace: true })
     } catch (err) {
+      if (isExistingAccountError(err)) {
+        if (isSavingResult) setCloudSaveConsent('yes')
+        navigate(buildLoginUrl({ withEmail: true, existing: true }), { replace: true })
+        return
+      }
       setError(authErrorMessage(err, t))
     } finally {
       setBusy(false)
     }
   }
 
+  const backTo =
+    rawRedirect === '/results' || rawRedirect === '/management' ? rawRedirect : '/access'
+
+  const loginLink = buildLoginUrl()
+  const postConfirmLoginLink = buildLoginUrl({ withEmail: true })
+
   return (
     <PageBackground>
       <div className="auth-form-page">
-        <AuthNavBar backTo="/access" />
+        <AuthNavBar backTo={backTo} />
         <div className="auth-form-stack">
           <aside className="auth-form-emergency" role="note">
             <strong>{t.registerEmergencyTitle}</strong>
@@ -73,13 +118,30 @@ export function RegisterPage() {
             <h1>
               <UserPlus size={22} aria-hidden /> {t.accessRegister}
             </h1>
+            {isSavingResult ? (
+              <div className="auth-form__banner" role="status">
+                <Info size={18} aria-hidden />
+                <span>
+                  {t.registerToSaveBanner}{' '}
+                  <Link to={loginLink} className="auth-form__banner-link">
+                    {t.registerAlreadyHaveAccountCta}
+                  </Link>
+                </span>
+              </div>
+            ) : null}
             <label>
               {t.displayName}
               <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
             </label>
             <label>
               {t.email}
-              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
             </label>
             <label>
               {t.password}
@@ -87,6 +149,7 @@ export function RegisterPage() {
                 type="password"
                 required
                 minLength={6}
+                autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
@@ -97,15 +160,20 @@ export function RegisterPage() {
                 type="password"
                 required
                 minLength={6}
+                autoComplete="new-password"
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
               />
             </label>
-            {error ? <p className="auth-form__error">{error}</p> : null}
+            {error ? (
+              <p className="auth-form__error" role="alert">
+                {error}
+              </p>
+            ) : null}
             {info ? (
               <>
                 <p className="auth-form__ok">{info}</p>
-                <Link to="/login" className="auth-form__submit-link">
+                <Link to={postConfirmLoginLink} className="auth-form__submit-link">
                   {t.goToSignIn}
                 </Link>
               </>
@@ -159,9 +227,7 @@ export function RegisterPage() {
               </>
             )}
             <p className="auth-form__links">
-              <Link to={redirectTarget !== '/dashboard' ? `/login?redirect=${encodeURIComponent(redirectTarget)}` : '/login'}>
-                {t.accessSignIn}
-              </Link>
+              <Link to={loginLink}>{t.accessSignIn}</Link>
               <Link to="/access">{t.accessGuest}</Link>
             </p>
           </form>

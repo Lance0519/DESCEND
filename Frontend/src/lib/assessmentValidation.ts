@@ -15,11 +15,20 @@ export function isStrictNumberField(questionId?: string): boolean {
   return typeof questionId === 'string' ? questionId.length >= 0 : true
 }
 
-/** Range/required checks for all numeric inputs */
+/** Range/required checks for numeric and optional numeric inputs */
 export function validateNumberField(
   question: QuestionDef,
   value: number | '',
 ): NumberFieldError {
+  if (question.type === 'optionalNumber') {
+    if (value === '') return null
+    const n = value as number
+    if (!Number.isFinite(n)) return 'range'
+    if (question.min != null && n < question.min) return 'range'
+    if (question.max != null && n > question.max) return 'range'
+    return null
+  }
+
   if (question.type !== 'number') return null
 
   if (value === '') return 'required'

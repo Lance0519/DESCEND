@@ -247,6 +247,18 @@
   cursor: not-allowed;
 }
 
+.user-dash__action--primary {
+  background: var(--color-primary-light);
+  border-color: var(--color-primary-border);
+  color: var(--color-primary-dark);
+}
+
+.user-dash__action--primary:hover:not(:disabled) {
+  background: var(--color-primary);
+  border-color: var(--color-primary-dark);
+  color: #fff;
+}
+
 .user-dash__action--danger {
   color: var(--color-danger-dark, #7f1d1d);
   border-color: var(--color-danger-border, #f1c5c5);
@@ -300,6 +312,52 @@
   line-height: 1.45;
 }
 
+.user-dash__answers-preview {
+  margin-top: 0.35rem;
+  padding-top: 0.65rem;
+  border-top: 1px dashed var(--color-border);
+}
+
+.user-dash__answers-heading {
+  margin: 0 0 0.55rem;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-primary-dark);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.user-dash__answers-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.5rem;
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.user-dash__answer-chip {
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--color-border);
+}
+
+.user-dash__answer-chip dt {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  line-height: 1.3;
+  margin-bottom: 0.2rem;
+}
+
+.user-dash__answer-chip dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text-main);
+}
+
 .user-dash__create-hint {
   margin: 1.1rem 0 0.55rem;
   color: var(--color-text-muted);
@@ -316,9 +374,12 @@
   padding: 0 1.1rem;
   background: var(--color-primary);
   color: #fff;
+  border: none;
   border-radius: 10px;
   text-decoration: none;
+  font: inherit;
   font-weight: 700;
+  cursor: pointer;
 }
 
 .user-dash__contact {

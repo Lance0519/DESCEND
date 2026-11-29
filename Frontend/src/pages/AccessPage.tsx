@@ -9,11 +9,12 @@ import './AccessPage.css'
 
 export function AccessPage() {
   const { t } = useLanguage()
-  const { user, continueAsGuest } = useAuth()
+  const { user, loading: authLoading, continueAsGuest } = useAuth()
   const navigate = useNavigate()
 
+  if (authLoading) return null
   if (user) {
-    return <Navigate to="/assessment" replace />
+    return <Navigate to="/dashboard" replace />
   }
 
   return (

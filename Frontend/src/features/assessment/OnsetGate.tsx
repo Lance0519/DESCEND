@@ -5,6 +5,8 @@ import { useLanguage } from '../../context/LanguageContext'
 
 interface OnsetGateProps {
   toolbar?: ReactNode
+  banner?: ReactNode
+  submitLabel?: string
   initialAge?: number | ''
   submitting?: boolean
   onBack: () => void
@@ -13,6 +15,8 @@ interface OnsetGateProps {
 
 export function OnsetGate({
   toolbar,
+  banner,
+  submitLabel,
   initialAge = '',
   submitting = false,
   onBack,
@@ -40,6 +44,7 @@ export function OnsetGate({
       <div className="assessment-page assessment-page--resume">
         <div className="resume-card" style={{ textAlign: 'left', maxWidth: 480 }}>
           {toolbar}
+          {banner}
           <h2>{t.diagnosisOnsetTitle}</h2>
           <p style={{ margin: '0.75rem 0 1rem', color: 'var(--color-text-muted)' }}>
             {t.diagnosisOnsetHelp}
@@ -74,7 +79,7 @@ export function OnsetGate({
               onClick={handleSubmit}
               style={{ width: '100%', minHeight: '48px' }}
             >
-              {submitting ? t.loading : t.diagnosisOnsetContinue}
+              {submitting ? t.loading : (submitLabel ?? t.diagnosisOnsetContinue)}
             </button>
             <button
               type="button"

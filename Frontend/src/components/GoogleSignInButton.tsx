@@ -27,7 +27,7 @@ function GoogleMark() {
   )
 }
 
-export function GoogleSignInButton() {
+export function GoogleSignInButton({ onBeforeClick }: { onBeforeClick?: () => void } = {}) {
   const { t } = useLanguage()
   const { signInWithGoogle, configured } = useAuth()
   const [busy, setBusy] = useState(false)
@@ -39,6 +39,7 @@ export function GoogleSignInButton() {
     setBusy(true)
     setError('')
     try {
+      onBeforeClick?.()
       await signInWithGoogle()
     } catch (err) {
       const message = err instanceof Error ? err.message : t.googleSignInFailed

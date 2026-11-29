@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
-import { Activity, ArrowRight, Info, ShieldCheck } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Activity, ArrowRight, Info, LayoutDashboard, ShieldCheck, UserRound } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import { ContactSupport } from '../components/ContactSupport'
 import { DisclaimerBox } from '../components/DisclaimerBox'
 import { LanguageToggle } from '../components/LanguageToggle'
@@ -30,6 +30,19 @@ export function LandingPage() {
             </div>
             <LanguageToggle />
           </div>
+
+          {user ? (
+            <nav className="landing__account-bar" aria-label={t.dashboardTitle}>
+              <Link to="/dashboard" className="landing__account-link landing__account-link--primary">
+                <LayoutDashboard size={16} aria-hidden />
+                {t.landingOpenDashboard}
+              </Link>
+              <Link to="/account" className="landing__account-link">
+                <UserRound size={16} aria-hidden />
+                {t.accountNav}
+              </Link>
+            </nav>
+          ) : null}
 
           <h2 className="landing__subtitle">{t.subtitle}</h2>
           <p className="landing__desc">{t.description}</p>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Check } from 'lucide-react'
+import { Check, ClipboardList, Pencil, X } from 'lucide-react'
 import { ChoiceButtons } from '../components/ChoiceButtons'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { NumberInput } from '../components/NumberInput'
@@ -16,6 +16,7 @@ import { useAssessment } from '../context/AssessmentContext'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage } from '../context/LanguageContext'
 import { useAssessmentFlow } from '../hooks/useAssessmentFlow'
+import { cachePendingGuestResult, clearPendingGuestResult } from '../hooks/useCloudSave'
 import { useSpeech } from '../hooks/useSpeech'
 import { clearDraft } from '../lib/draftStorage'
 import { buildReviewGroups, firstMissingIndex } from '../lib/answerSummary'
@@ -27,7 +28,10 @@ import {
   type NumberFieldError,
 } from '../lib/assessmentValidation'
 import { computeBmi, type AnswerKey, type AssessmentAnswers } from '../types/assessment'
-import { persistAssessmentRecord } from '../api/assessmentRecords'
+import {
+  persistAssessmentRecord,
+  updateAssessmentRecordSurvey,
+} from '../api/assessmentRecords'
 import {
   PredictApiError,
   estimateAssessment,
@@ -41,9 +45,20 @@ import { OnsetGate } from '../features/assessment/OnsetGate'
 import { ResumeModal } from '../features/assessment/ResumeModal'
 import './AssessmentPage.css'
 
-type DiagnosisGate = 'diagnosis' | 'onset' | 'survey' | 'review'
+type DiagnosisGateMode = 'diagnosis' | 'onset' | 'survey' | 'review'
 
-function initialGate(answers: AssessmentAnswers): DiagnosisGate {
+function initialGate(
+  answers: AssessmentAnswers,
+  requestedMode: string | null,
+  hasEditingRecord: boolean,
+  editingPreDiagnosed: boolean,
+): DiagnosisGateMode {
+  if (hasEditingRecord) {
+    if (editingPreDiagnosed || answers.diagnosedT2dm === 'yes') return 'onset'
+    return 'review'
+  }
+  if (requestedMode === 'onset') return 'onset'
+  if (requestedMode === 'review' && Object.keys(answers).length > 0) return 'review'
   if (answers.diagnosedT2dm === 'no') return 'survey'
   if (answers.diagnosedT2dm === 'yes') return 'onset'
   return 'diagnosis'
@@ -68,7 +83,7 @@ function AssessmentToolbar({ onHomeClick }: { onHomeClick: () => void }) {
             </Link>
           </>
         ) : (
-          <Link to="/access" className="app-nav__link">
+          <Link to="/login?redirect=/assessment" className="app-nav__link">
             {t.accessSignIn}
           </Link>
         )
@@ -88,28 +103,46 @@ export function AssessmentPage() {
     setQuestionIndex,
     hasDraft,
     resetAssessment,
+    editingRecord,
+    setEditingRecord,
+    setActiveRecord,
+    setResultSavedState,
   } = useAssessment()
   const flow = useAssessmentFlow(answers, questionIndex, setQuestionIndex)
   const { speak, cancel, speaking } = useSpeech(language)
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+
+  const requestedMode = searchParams.get('mode')
+  const cameFrom = searchParams.get('from')
 
   const [submitting, setSubmitting] = useState(false)
   const [draftNumbers, setDraftNumbers] = useState<Record<string, number | ''>>({})
-  const [showResume, setShowResume] = useState(hasDraft && Object.keys(answers).length > 0)
+  const [showResume, setShowResume] = useState(
+    () =>
+      !editingRecord &&
+      requestedMode !== 'review' &&
+      requestedMode !== 'onset' &&
+      hasDraft &&
+      Object.keys(answers).length > 0,
+  )
   const [predictError, setPredictError] = useState<string | null>(null)
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [attemptedNext, setAttemptedNext] = useState(false)
-  const [gate, setGate] = useState<DiagnosisGate>(() => initialGate(answers))
+  const [gate, setGate] = useState<DiagnosisGateMode>(() =>
+    initialGate(answers, requestedMode, Boolean(editingRecord), Boolean(editingRecord?.pre_diagnosed)),
+  )
   const [onsetAge, setOnsetAge] = useState<number | ''>(
     typeof answers.ageAtDiagnosis === 'number' ? answers.ageAtDiagnosis : '',
   )
   const [gateSubmitting, setGateSubmitting] = useState(false)
   const [returnToReview, setReturnToReview] = useState(false)
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false)
+  const resumeIndexRef = useRef<number>(questionIndex)
 
   const appliedUserPrefs = useRef(false)
   useEffect(() => {
-    if (!user || appliedUserPrefs.current) return
+    if (!user || appliedUserPrefs.current || editingRecord) return
     appliedUserPrefs.current = true
     if (answers.age == null && user.preferredAge != null) {
       setAnswer('age', user.preferredAge)
@@ -117,7 +150,7 @@ export function AssessmentPage() {
     if (!answers.sex && (user.preferredSex === 'male' || user.preferredSex === 'female')) {
       setAnswer('sex', user.preferredSex)
     }
-  }, [user, answers.age, answers.sex, setAnswer])
+  }, [user, editingRecord, answers.age, answers.sex, setAnswer])
 
   const current = flow.current
 
@@ -145,6 +178,10 @@ export function AssessmentPage() {
     [flow.visible, answers, t],
   )
   const reviewMissingIndex = useMemo(() => firstMissingIndex(reviewGroups), [reviewGroups])
+  const answeredCount = useMemo(
+    () => flow.visible.filter((q) => flow.isAnswered(q)).length,
+    [flow],
+  )
 
   function rangeMessage(min?: number, max?: number) {
     return t.fieldOutOfRange
@@ -172,12 +209,51 @@ export function AssessmentPage() {
   }
 
   function onHomeRequest() {
+    if (editingRecord) {
+      setEditingRecord(null)
+      navigate('/')
+      return
+    }
     if (Object.keys(answers).length > 0) {
       setShowLeaveConfirm(true)
     } else {
       navigate('/')
     }
   }
+
+  function cancelSavedEditing() {
+    cancel()
+    setEditingRecord(null)
+    if (cameFrom === 'results') {
+      navigate('/results')
+    } else if (cameFrom === 'management') {
+      navigate('/management')
+    } else {
+      navigate('/dashboard')
+    }
+  }
+
+  const editingSavedBanner = editingRecord ? (
+    <div className="assessment-page__saved-edit-banner" role="status">
+      <div className="assessment-page__saved-edit-copy">
+        <strong>
+          <Pencil size={15} aria-hidden />
+          {t.editingSavedBannerTitle}
+          {editingRecord.label ? `: ${editingRecord.label}` : ''}
+        </strong>
+        <span>{t.editingSavedBannerHint}</span>
+      </div>
+      <button
+        type="button"
+        className="assessment-page__saved-edit-cancel"
+        onClick={cancelSavedEditing}
+        disabled={submitting || gateSubmitting}
+      >
+        <X size={15} aria-hidden />
+        {t.editingSavedCancel}
+      </button>
+    </div>
+  ) : null
 
   if (showResume) {
     return (
@@ -189,7 +265,7 @@ export function AssessmentPage() {
             navigate('/management', { replace: true })
             return
           }
-          setGate(initialGate(answers))
+          setGate(initialGate(answers, null, false, false))
         }}
         onStartOver={() => {
           resetAssessment()
@@ -223,12 +299,25 @@ export function AssessmentPage() {
     return (
       <OnsetGate
         toolbar={<AssessmentToolbar onHomeClick={onHomeRequest} />}
+        banner={editingSavedBanner}
+        submitLabel={editingRecord ? t.editingSavedOnsetConfirm : undefined}
         initialAge={onsetAge}
         submitting={gateSubmitting}
-        onBack={() => setGate('diagnosis')}
+        onBack={() => {
+          if (editingRecord || cameFrom === 'management') {
+            cancelSavedEditing()
+          } else {
+            setGate('diagnosis')
+          }
+        }}
         onSubmit={async (age) => {
           setGateSubmitting(true)
           setOnsetAge(age)
+          const diagnosedAnswers: AssessmentAnswers = {
+            ...answers,
+            diagnosedT2dm: 'yes',
+            ageAtDiagnosis: age,
+          }
           setAnswer('diagnosedT2dm', 'yes')
           setAnswer('ageAtDiagnosis', age)
           try {
@@ -236,14 +325,39 @@ export function AssessmentPage() {
           } catch {
             // Local management path proceeds even if remote save fails
           }
-          if (user) {
-            void persistAssessmentRecord({
+
+          if (editingRecord && user) {
+            const ok = await updateAssessmentRecordSurvey(user.id, editingRecord, {
+              answers: diagnosedAnswers,
+              result: null,
+              riskScore: null,
+              riskTier: null,
+              preDiagnosed: true,
+              ageOfOnset: age,
+            })
+            setActiveRecord({ ...editingRecord, age_of_onset: age })
+            setEditingRecord(null)
+            setResultSavedState(ok ? 'updated' : 'unsaved')
+          } else if (user) {
+            const saved = await persistAssessmentRecord({
               userId: user.id,
               riskScore: null,
               riskTier: null,
               preDiagnosed: true,
+              ageOfOnset: age,
+              answers: diagnosedAnswers,
             })
+            if (saved.record) setActiveRecord(saved.record)
+            setResultSavedState(saved.ok ? 'saved' : 'unsaved')
+          } else {
+            cachePendingGuestResult(diagnosedAnswers, null, null, null, {
+              kind: 'management',
+              preDiagnosed: true,
+              ageAtDiagnosis: age,
+            })
+            setResultSavedState('unsaved')
           }
+
           clearDraft()
           navigate('/management', { replace: true })
           setGateSubmitting(false)
@@ -259,6 +373,7 @@ export function AssessmentPage() {
           <ProgressBar current={flow.total - 1} total={flow.total} label={t.progress} />
           <AssessmentToolbar onHomeClick={onHomeRequest} />
           <div className="assessment-page__content">
+            {editingSavedBanner}
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -278,11 +393,15 @@ export function AssessmentPage() {
                 disabled={submitting}
                 onClick={() => {
                   setReturnToReview(false)
-                  setQuestionIndex(Math.max(flow.total - 1, 0))
+                  const targetIdx =
+                    reviewMissingIndex != null
+                      ? reviewMissingIndex
+                      : Math.min(Math.max(resumeIndexRef.current, 0), Math.max(flow.total - 1, 0))
+                  setQuestionIndex(targetIdx)
                   setGate('survey')
                 }}
               >
-                {t.reviewBackToQuestions}
+                {reviewMissingIndex != null ? t.reviewContinueSurvey : t.reviewBackToQuestions}
               </button>
               <button
                 type="button"
@@ -290,7 +409,11 @@ export function AssessmentPage() {
                 disabled={submitting || reviewMissingIndex != null}
                 onClick={() => void submitAssessment(answers)}
               >
-                {submitting ? t.loading : t.reviewConfirm}
+                {submitting
+                  ? t.loading
+                  : editingRecord
+                    ? t.editingSavedConfirm
+                    : t.reviewConfirm}
               </button>
             </div>
 
@@ -368,7 +491,8 @@ export function AssessmentPage() {
         : false
 
   const numberErrorCode =
-    current.type === 'number' && isStrictNumberField(String(current.id))
+    (current.type === 'number' || current.type === 'optionalNumber') &&
+    isStrictNumberField(String(current.id))
       ? validateNumberField(current, currentDraft)
       : null
 
@@ -378,15 +502,21 @@ export function AssessmentPage() {
       : current.type === 'choice'
         ? flow.isAnswered(current)
         : current.type === 'optionalNumber'
-          ? optionalAnswered
+          ? optionalAnswered && numberErrorCode === null
           : current.type === 'number'
             ? currentDraft !== '' && numberErrorCode === null
             : false
 
   function commitNumber(value: number | '', into?: AssessmentAnswers): AssessmentAnswers {
     const next = { ...(into ?? answers) }
-    if (value === '') return next
     const key = current!.id as AnswerKey
+    if (value === '') {
+      if (current!.type === 'optionalNumber') {
+        ;(next as Record<string, unknown>)[key] = undefined
+        setAnswer(key, undefined as never)
+      }
+      return next
+    }
     ;(next as Record<string, unknown>)[key] = value
     if (key === 'fastingGlucoseMgDl') next.fastingGlucoseSkipped = false
     if (key === 'hba1cPercent') next.hba1cSkipped = false
@@ -428,7 +558,10 @@ export function AssessmentPage() {
     setAttemptedNext(true)
     setPredictError(null)
 
-    if (current!.type === 'number' && isStrictNumberField(String(current!.id))) {
+    if (
+      (current!.type === 'number' || current!.type === 'optionalNumber') &&
+      isStrictNumberField(String(current!.id))
+    ) {
       const code = validateNumberField(current!, currentDraft)
       if (code) {
         setFieldError(messageForFieldError(code, current!.min, current!.max))
@@ -450,13 +583,18 @@ export function AssessmentPage() {
     setAttemptedNext(false)
 
     if (returnToReview) {
-      const missing = firstMissingIndex(buildReviewGroups(getVisibleQuestions(latest), latest, t))
-      if (missing == null || missing === flow.index) {
-        setReturnToReview(false)
-        setGate('review')
+      const nextVisible = getVisibleQuestions(latest)
+      const nextGroups = buildReviewGroups(nextVisible, latest, t)
+      const nextFollowUp = nextVisible[flow.index + 1]
+      const followUpRow = nextFollowUp
+        ? nextGroups.flatMap((g) => g.rows).find((r) => r.id === String(nextFollowUp.id))
+        : undefined
+      if (nextFollowUp?.showIf && followUpRow?.state === 'missing') {
+        setQuestionIndex(flow.index + 1)
         return
       }
-      setQuestionIndex(missing)
+      setReturnToReview(false)
+      setGate('review')
       return
     }
 
@@ -466,6 +604,47 @@ export function AssessmentPage() {
     }
 
     flow.goNext()
+  }
+
+  async function finalizeComputedResult(
+    scoredAnswers: AssessmentAnswers,
+    computedResult: Awaited<ReturnType<typeof predictAssessment>>,
+  ) {
+    setResult(computedResult)
+    clearDraft()
+    clearPendingGuestResult()
+
+    if (editingRecord && user) {
+      const ok = await updateAssessmentRecordSurvey(user.id, editingRecord, {
+        answers: scoredAnswers,
+        result: computedResult,
+        riskScore: computedResult.percentage,
+        riskTier: computedResult.riskBand,
+        preDiagnosed: false,
+      })
+      if (ok) {
+        setActiveRecord({
+          ...editingRecord,
+          risk_score: computedResult.percentage,
+          risk_tier: computedResult.riskBand,
+          pre_diagnosed: false,
+          answers: scoredAnswers,
+          result: computedResult,
+        })
+        setEditingRecord(null)
+        setResultSavedState('updated')
+      } else {
+        setActiveRecord(null)
+        setEditingRecord(null)
+        setResultSavedState('unsaved')
+      }
+    } else {
+      setActiveRecord(null)
+      setEditingRecord(null)
+      setResultSavedState('unsaved')
+    }
+
+    navigate('/results')
   }
 
   async function submitAssessment(latest: AssessmentAnswers) {
@@ -483,15 +662,11 @@ export function AssessmentPage() {
       const payload = mapPayload(scoredAnswers)
       try {
         const apiResult = await predictAssessment(payload)
-        setResult(apiResult)
-        clearDraft()
-        navigate('/results')
+        await finalizeComputedResult(scoredAnswers, apiResult)
       } catch (err) {
         if (import.meta.env.DEV) {
           const localResult = mockScore(scoredAnswers)
-          setResult(localResult)
-          clearDraft()
-          navigate('/results')
+          await finalizeComputedResult(scoredAnswers, localResult)
           return
         }
         setPredictError(messageForPredictError(err))
@@ -513,13 +688,25 @@ export function AssessmentPage() {
     setGate('survey')
   }
 
+  function openMidSurveyReview() {
+    cancel()
+    setPredictError(null)
+    setFieldError(null)
+    setAttemptedNext(false)
+    resumeIndexRef.current = flow.index
+    setReturnToReview(false)
+    setGate('review')
+  }
+
   const bmi =
     answers.heightCm != null && answers.weightKg != null
       ? computeBmi(answers.heightCm, answers.weightKg)
       : null
 
   const shownFieldError =
-    isStrictNumberField(String(current.id)) && (attemptedNext || fieldError)
+    (current.type === 'number' || current.type === 'optionalNumber') &&
+    isStrictNumberField(String(current.id)) &&
+    (attemptedNext || fieldError)
       ? fieldError ?? messageForFieldError(numberErrorCode, current.min, current.max)
       : null
 
@@ -540,6 +727,22 @@ export function AssessmentPage() {
         <ProgressBar current={flow.index} total={flow.total} label={t.progress} />
         <AssessmentToolbar onHomeClick={onHomeRequest} />
         <div className="assessment-page__content">
+          {editingSavedBanner}
+          {!returnToReview && answeredCount > 0 ? (
+            <div className="assessment-page__quick-bar">
+              <button
+                type="button"
+                className="assessment-page__review-jump"
+                onClick={openMidSurveyReview}
+              >
+                <ClipboardList size={16} aria-hidden />
+                {t.reviewAnswersBtn
+                  .replace('{answered}', String(answeredCount))
+                  .replace('{total}', String(flow.total))}
+              </button>
+            </div>
+          ) : null}
+
           <motion.div
             key={current.id}
             initial={{ opacity: 0, y: 10 }}
@@ -590,12 +793,13 @@ export function AssessmentPage() {
                   error={shownFieldError}
                   onChange={(v) => {
                     setDraftNumbers((prev) => ({ ...prev, [current.id]: v }))
-                    if (isStrictNumberField(String(current.id))) {
-                      const code = validateNumberField(current, v)
-                      setFieldError(messageForFieldError(code, current.min, current.max))
-                      if (v !== '' && code === null) commitNumber(v)
-                    } else if (v !== '') {
-                      setFieldError(null)
+                    const code = validateNumberField(current, v)
+                    setFieldError(messageForFieldError(code, current.min, current.max))
+                    if (v === '') {
+                      if (current.type === 'optionalNumber') {
+                        commitNumber('')
+                      }
+                    } else if (code === null) {
                       commitNumber(v)
                     }
                   }}
@@ -627,16 +831,21 @@ export function AssessmentPage() {
             <button
               type="button"
               className="btn btn--ghost"
-              disabled={flow.isFirst || submitting}
+              disabled={(flow.isFirst && !returnToReview) || submitting}
               onClick={() => {
                 cancel()
                 setPredictError(null)
                 setFieldError(null)
                 setAttemptedNext(false)
+                if (returnToReview) {
+                  setReturnToReview(false)
+                  setGate('review')
+                  return
+                }
                 flow.goBack()
               }}
             >
-              {t.back}
+              {returnToReview ? t.dashboardCancelEdit : t.back}
             </button>
             <button
               type="button"

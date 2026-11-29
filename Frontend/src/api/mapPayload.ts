@@ -47,16 +47,34 @@ export function mapPayload(answers: AssessmentAnswers) {
       dietQualityScore,
     },
     diagnosisAges: {
-      self: answers.ageAtDiagnosis ?? null,
-      father: answers.fatherAgeAtDx ?? null,
-      mother: answers.motherAgeAtDx ?? null,
-      sibling: answers.siblingAgeAtDx ?? null,
-      maternalGrandfather: answers.maternalGrandfatherAgeAtDx ?? null,
-      maternalGrandmother: answers.maternalGrandmotherAgeAtDx ?? null,
-      paternalGrandfather: answers.paternalGrandfatherAgeAtDx ?? null,
-      paternalGrandmother: answers.paternalGrandmotherAgeAtDx ?? null,
-      maternalAuntsUnclesEarliest: answers.maternalAuntsUnclesEarliestAgeAtDx ?? null,
-      paternalAuntsUnclesEarliest: answers.paternalAuntsUnclesEarliestAgeAtDx ?? null,
+      self: answers.diagnosedT2dm === 'yes' ? (answers.ageAtDiagnosis ?? null) : null,
+      father: answers.fatherT2dm === 'yes' ? (answers.fatherAgeAtDx ?? null) : null,
+      mother: answers.motherT2dm === 'yes' ? (answers.motherAgeAtDx ?? null) : null,
+      sibling: answers.siblingT2dm === 'yes' ? (answers.siblingAgeAtDx ?? null) : null,
+      maternalGrandfather:
+        answers.maternalGrandfatherT2dm === 'yes'
+          ? (answers.maternalGrandfatherAgeAtDx ?? null)
+          : null,
+      maternalGrandmother:
+        answers.maternalGrandmotherT2dm === 'yes'
+          ? (answers.maternalGrandmotherAgeAtDx ?? null)
+          : null,
+      paternalGrandfather:
+        answers.paternalGrandfatherT2dm === 'yes'
+          ? (answers.paternalGrandfatherAgeAtDx ?? null)
+          : null,
+      paternalGrandmother:
+        answers.paternalGrandmotherT2dm === 'yes'
+          ? (answers.paternalGrandmotherAgeAtDx ?? null)
+          : null,
+      maternalAuntsUnclesEarliest:
+        answers.maternalAuntsUnclesT2dm === 'yes' && maternalDiabetes > 0
+          ? (answers.maternalAuntsUnclesEarliestAgeAtDx ?? null)
+          : null,
+      paternalAuntsUnclesEarliest:
+        answers.paternalAuntsUnclesT2dm === 'yes' && paternalDiabetes > 0
+          ? (answers.paternalAuntsUnclesEarliestAgeAtDx ?? null)
+          : null,
     },
     lifestyle: {
       physicalActivityLevel: answers.physicalActivityLevel ?? null,

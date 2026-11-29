@@ -4,8 +4,11 @@ import {
   Droplets,
   HeartPulse,
   Home,
+  LayoutDashboard,
   LogIn,
+  Pencil,
   Printer,
+  RotateCcw,
   Scale,
   ShieldCheck,
   UserPlus,
@@ -37,22 +40,33 @@ import './ResultsPage.css'
 
 export function ResultsPage() {
   const { t, language } = useLanguage()
-  const { result, answers, setResult, setAnswersBulk, resetAssessment } = useAssessment()
+  const {
+    result,
+    answers,
+    setResult,
+    setAnswersBulk,
+    resetAssessment,
+    activeRecord,
+    setActiveRecord,
+    setEditingRecord,
+    resultSavedState,
+    setResultSavedState,
+  } = useAssessment()
   const { user, loading: authLoading } = useAuth()
   const navigate = useNavigate()
-  const { status, save, begin, accept, decline } = useCloudSave()
-  const saveStarted = useRef(false)
+  const { status, setStatus, save, begin, accept, decline } = useCloudSave()
+  const savedForUserRef = useRef<string | null>(null)
 
   const [cachedPending] = useState(() => getPendingGuestResult())
 
   useEffect(() => {
-    if (!result && cachedPending) {
+    if (!result && cachedPending?.result) {
       setResult(cachedPending.result)
       setAnswersBulk(cachedPending.answers)
     }
   }, [result, cachedPending, setResult, setAnswersBulk])
 
-  const activeResult = result ?? cachedPending?.result
+  const activeResult = result ?? cachedPending?.result ?? null
   const activeAnswers =
     answers && Object.keys(answers).length > 0
       ? answers
@@ -60,19 +74,20 @@ export function ResultsPage() {
 
   // Cache results for guest so they can sign in or register without losing data
   useEffect(() => {
-    if (activeResult && !user) {
+    if (activeResult && !user && !authLoading) {
       cachePendingGuestResult(
         activeAnswers,
         activeResult,
         activeResult.percentage,
         activeResult.riskBand,
+        { kind: 'results', preDiagnosed: false },
       )
     }
-  }, [activeResult, activeAnswers, user])
+  }, [activeResult, activeAnswers, user, authLoading])
 
   const persist = useCallback(async () => {
     if (!user || !activeResult) return
-    await save({
+    const outcome = await save({
       userId: user.id,
       riskScore: activeResult.percentage,
       riskTier: activeResult.riskBand,
@@ -80,17 +95,47 @@ export function ResultsPage() {
       answers: activeAnswers,
       result: activeResult,
     })
-    clearPendingGuestResult()
-  }, [user, activeResult, activeAnswers, save])
+    if (outcome.ok) {
+      if (outcome.record) setActiveRecord(outcome.record)
+      setResultSavedState('saved')
+      clearPendingGuestResult()
+    }
+  }, [user, activeResult, activeAnswers, save, setActiveRecord, setResultSavedState])
 
   useEffect(() => {
     if (authLoading) return
     if (!activeResult || activeAnswers.diagnosedT2dm === 'yes') return
-    if (saveStarted.current) return
-    saveStarted.current = true
-    const mode = begin(Boolean(user))
+
+    // Already persisted (viewing a saved record from dashboard or just updated an existing record)
+    if (resultSavedState === 'updated') {
+      setStatus('updated')
+      return
+    }
+    if (resultSavedState === 'saved' && activeRecord) {
+      setStatus('saved')
+      return
+    }
+
+    if (!user) {
+      begin(false)
+      return
+    }
+
+    if (savedForUserRef.current === user.id) return
+    savedForUserRef.current = user.id
+    const mode = begin(true)
     if (mode === 'ready') void persist()
-  }, [authLoading, activeResult, activeAnswers.diagnosedT2dm, user, begin, persist])
+  }, [
+    authLoading,
+    activeResult,
+    activeAnswers.diagnosedT2dm,
+    user,
+    resultSavedState,
+    activeRecord,
+    begin,
+    persist,
+    setStatus,
+  ])
 
   if (activeAnswers.diagnosedT2dm === 'yes') return <Navigate to="/management" replace />
   if (!activeResult) return <Navigate to="/assessment" replace />
@@ -117,6 +162,16 @@ export function ResultsPage() {
     document.title = t.printDocumentTitle
     window.print()
     document.title = previous
+  }
+
+  function onEditAnswers() {
+    setAnswersBulk(activeAnswers)
+    if (user && activeRecord) {
+      setEditingRecord(activeRecord)
+    } else {
+      setEditingRecord(null)
+    }
+    navigate('/assessment?mode=review&from=results')
   }
 
   return (
@@ -151,7 +206,9 @@ export function ResultsPage() {
             {activeResult.source === 'api' ? t.resultsModelBadge : t.resultsMockBadge}
           </p>
           <p className="results__percent-label">{t.resultsPercent}</p>
-          <p className={`results__percent results__percent--${riskLevel}`}>{activeResult.percentage}%</p>
+          <p className={`results__percent results__percent--${riskLevel}`}>
+            {activeResult.percentage}%
+          </p>
           <div style={{ marginBottom: '1.25rem' }}>
             <RiskBadge band={activeResult.riskBand} size="lg">
               {t.resultsBand}: {t.bands[activeResult.riskBand]}
@@ -212,7 +269,10 @@ export function ResultsPage() {
               ))}
           </ul>
 
-          <PreventionPanel answers={activeAnswers} bmi={preventionBmi(activeAnswers, activeResult.bmi)} />
+          <PreventionPanel
+            answers={activeAnswers}
+            bmi={preventionBmi(activeAnswers, activeResult.bmi)}
+          />
 
           {activeResult.predictionScopeNote ? (
             <section className="results__scope-block results__no-print">
@@ -231,10 +291,23 @@ export function ResultsPage() {
               {t.savingResult}
             </p>
           ) : null}
+          {status === 'updated' ? (
+            <div className="results__save results__save--ok results__no-print" role="status">
+              <span>{t.saveUpdatedSuccess}</span>
+              <Link to="/dashboard" className="results__save-dash-link">
+                <LayoutDashboard size={15} aria-hidden />
+                {t.viewInDashboard}
+              </Link>
+            </div>
+          ) : null}
           {status === 'saved' ? (
-            <p className="results__save results__save--ok results__no-print" role="status">
-              {t.guestSaveSuccess || t.saveSuccess}
-            </p>
+            <div className="results__save results__save--ok results__no-print" role="status">
+              <span>{t.guestSaveSuccess || t.saveSuccess}</span>
+              <Link to="/dashboard" className="results__save-dash-link">
+                <LayoutDashboard size={15} aria-hidden />
+                {t.viewInDashboard}
+              </Link>
+            </div>
           ) : null}
           {status === 'failed' ? (
             <div className="results__save results__save--fail results__no-print" role="alert">
@@ -264,6 +337,7 @@ export function ResultsPage() {
                       activeResult,
                       activeResult.percentage,
                       activeResult.riskBand,
+                      { kind: 'results', preDiagnosed: false },
                     )
                   }}
                 >
@@ -280,6 +354,7 @@ export function ResultsPage() {
                       activeResult,
                       activeResult.percentage,
                       activeResult.riskBand,
+                      { kind: 'results', preDiagnosed: false },
                     )
                   }}
                 >
@@ -303,19 +378,25 @@ export function ResultsPage() {
                 {t.saveConsentYes}
               </button>
             ) : null}
+            <button type="button" className="results__retake" onClick={onEditAnswers}>
+              <Pencil size={18} aria-hidden />
+              {t.editMyAnswers}
+            </button>
             <button type="button" className="results__secondary" onClick={onPrint}>
               <Printer size={18} aria-hidden />
               {t.printResult}
             </button>
             <button
               type="button"
-              className={status === 'skipped' ? 'results__secondary' : 'results__retake'}
+              className="results__secondary"
               onClick={() => {
                 clearDraft()
+                clearPendingGuestResult()
                 resetAssessment()
                 navigate('/assessment')
               }}
             >
+              <RotateCcw size={18} aria-hidden />
               {t.retake}
             </button>
             <Link to="/" className="results__secondary">

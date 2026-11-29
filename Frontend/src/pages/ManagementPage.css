@@ -114,6 +114,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
+  margin-top: 1.25rem;
 }
 
 .mgmt__actions .btn {
@@ -122,9 +123,102 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.45rem;
   text-decoration: none;
   border-radius: 10px;
   font-weight: 700;
+  cursor: pointer;
+}
+
+.mgmt__save {
+  margin: 0.75rem 0 0;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  background: var(--color-bg-neutral);
+  border: 1px solid var(--color-border);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.mgmt__save--ok {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  background: var(--color-primary-light);
+  border-color: var(--color-primary-border);
+  color: var(--color-primary-dark);
+}
+
+.mgmt__save-dash-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--color-primary-dark);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.mgmt__guest-card {
+  margin-top: 1rem;
+  padding: 1.15rem;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(232, 245, 233, 0.7), rgba(232, 244, 252, 0.7));
+  border: 1.5px solid var(--surface-card-border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.mgmt__guest-icon {
+  color: var(--color-primary);
+  display: inline-flex;
+}
+
+.mgmt__guest-info h3 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-primary-dark);
+  margin: 0 0 0.3rem;
+}
+
+.mgmt__guest-info p {
+  font-size: 14px;
+  color: var(--color-text-muted);
+  margin: 0;
+  line-height: 1.45;
+}
+
+.mgmt__guest-actions {
+  display: flex;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.mgmt__guest-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.6rem 1.05rem;
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 8px;
+  text-decoration: none;
+  min-height: 44px;
+}
+
+.mgmt__guest-btn--primary {
+  background: var(--color-primary);
+  color: #fff;
+  border: 1px solid var(--color-primary-dark);
+}
+
+.mgmt__guest-btn--secondary {
+  background: #fff;
+  color: var(--color-text-main);
+  border: 1px solid var(--color-border);
 }
 
 .mgmt__actions .btn--primary {

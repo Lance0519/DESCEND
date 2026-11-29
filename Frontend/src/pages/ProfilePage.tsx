@@ -5,6 +5,7 @@ import { ContactSupport } from '../components/ContactSupport'
 import { PageBackground } from '../components/PageBackground'
 import { AppNavBar } from '../components/ui/AppNavBar'
 import { persistProfileToSupabase } from '../api/admin'
+import { useAssessment } from '../context/AssessmentContext'
 import { useAuth } from '../context/AuthContext'
 import { fetchOwnProfile } from '../lib/ensureProfile'
 import { useLanguage } from '../context/LanguageContext'
@@ -22,6 +23,7 @@ interface ProfileData {
 export function ProfilePage() {
   const { t, language, setLanguage } = useLanguage()
   const { user, signOut, loading, configured, isAdmin, refreshSession } = useAuth()
+  const { resetAssessment } = useAssessment()
   const navigate = useNavigate()
   const [profile, setProfile] = useState<ProfileData>({})
   const [message, setMessage] = useState('')
@@ -153,7 +155,9 @@ export function ProfilePage() {
             <Link to="/dashboard">
               <LayoutDashboard size={16} aria-hidden /> {t.openHistory}
             </Link>
-            <Link to="/assessment">{t.retake}</Link>
+            <Link to="/assessment" onClick={() => resetAssessment()}>
+              {t.retake}
+            </Link>
             {isAdmin ? (
               <Link to="/admin">
                 <Shield size={16} aria-hidden /> {t.adminNav}

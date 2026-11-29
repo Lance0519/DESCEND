@@ -4,7 +4,11 @@ import { motion } from 'framer-motion'
 import {
   AlertCircle,
   CalendarDays,
+  ChevronDown,
+  ChevronUp,
   ClipboardPlus,
+  Eye,
+  FilePenLine,
   Gauge,
   Inbox,
   LayoutDashboard,
@@ -21,16 +25,20 @@ import { ContactSupport } from '../components/ContactSupport'
 import { PageBackground } from '../components/PageBackground'
 import { RiskBadge } from '../components/ui/RiskBadge'
 import { AppNavBar } from '../components/ui/AppNavBar'
+import { useAssessment } from '../context/AssessmentContext'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage } from '../context/LanguageContext'
 import {
   deleteAssessmentRecord,
+  fetchAssessmentRecordDetails,
   fetchAssessmentRecords,
   updateAssessmentRecord,
 } from '../api/assessmentRecords'
+import { getVisibleQuestions } from '../data/questions'
+import { formatAnswerValue } from '../lib/answerSummary'
 import type { AssessmentRecord } from '../types/assessmentRecord'
-import type { Language } from '../types/assessment'
-import type { RiskBand } from '../types/prediction'
+import type { AssessmentAnswers, Language } from '../types/assessment'
+import type { PredictionResult, RiskBand } from '../types/prediction'
 import './UserDashboard.css'
 
 function formatAssessmentDate(iso: string, language: Language): string {
@@ -54,9 +62,24 @@ function isRiskBand(value: string): value is RiskBand {
   return value === 'Low' || value === 'Moderate' || value === 'High'
 }
 
+interface RecordDetailsCache {
+  answers: AssessmentAnswers | null
+  result: PredictionResult | null
+  ageOfOnset: number | null
+}
+
 export function UserDashboard() {
   const { t, language } = useLanguage()
   const { user, signOut, loading: authLoading, isAdmin } = useAuth()
+  const {
+    resetAssessment,
+    loadRecordForEditing,
+    loadRecordForViewing,
+    setAnswersBulk,
+    setActiveRecord,
+    setEditingRecord,
+    setResultSavedState,
+  } = useAssessment()
   const navigate = useNavigate()
   const [records, setRecords] = useState<AssessmentRecord[]>([])
   const [loading, setLoading] = useState(() => Boolean(user))
@@ -66,8 +89,10 @@ export function UserDashboard() {
   const [draftLabel, setDraftLabel] = useState('')
   const [draftNotes, setDraftNotes] = useState('')
   const [savingId, setSavingId] = useState<string | null>(null)
+  const [busyRecordId, setBusyRecordId] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<AssessmentRecord | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [detailsCache, setDetailsCache] = useState<Record<string, RecordDetailsCache>>({})
 
   const loadRecords = useCallback(async () => {
     if (!user) return
@@ -108,6 +133,100 @@ export function UserDashboard() {
       active = false
     }
   }, [user, t.dashboardError])
+
+  async function ensureRecordDetails(record: AssessmentRecord): Promise<RecordDetailsCache> {
+    if (detailsCache[record.id]) return detailsCache[record.id]
+    if (!user) return { answers: null, result: null, ageOfOnset: record.age_of_onset ?? null }
+    const details = await fetchAssessmentRecordDetails(user.id, record)
+    setDetailsCache((prev) => ({ ...prev, [record.id]: details }))
+    return details
+  }
+
+  async function toggleDetails(record: AssessmentRecord) {
+    setActionError('')
+    if (expandedId === record.id) {
+      setExpandedId(null)
+      return
+    }
+    setExpandedId(record.id)
+    if (!detailsCache[record.id] && record.sourceTable && record.sourceId) {
+      setBusyRecordId(record.id)
+      try {
+        await ensureRecordDetails(record)
+      } finally {
+        setBusyRecordId(null)
+      }
+    }
+  }
+
+  async function handleEditSurveyAnswers(record: AssessmentRecord) {
+    if (!user) return
+    setActionError('')
+    setBusyRecordId(record.id)
+    try {
+      const details = await ensureRecordDetails(record)
+      if (record.pre_diagnosed) {
+        const diagnosedAnswers: AssessmentAnswers = {
+          ...(details.answers ?? {}),
+          diagnosedT2dm: 'yes',
+          ...(details.ageOfOnset != null ? { ageAtDiagnosis: details.ageOfOnset } : {}),
+        }
+        loadRecordForEditing(record, diagnosedAnswers)
+        navigate('/assessment?mode=onset&from=dashboard')
+        return
+      }
+
+      if (!details.answers || Object.keys(details.answers).length === 0) {
+        setActionError(t.dashboardNoAnswersStored)
+        return
+      }
+
+      loadRecordForEditing(record, { ...details.answers, diagnosedT2dm: 'no' })
+      navigate('/assessment?mode=review&from=dashboard')
+    } catch {
+      setActionError(t.dashboardActionFailed)
+    } finally {
+      setBusyRecordId(null)
+    }
+  }
+
+  async function handleViewFullReport(record: AssessmentRecord) {
+    if (!user) return
+    setActionError('')
+    setBusyRecordId(record.id)
+    try {
+      const details = await ensureRecordDetails(record)
+      if (record.pre_diagnosed) {
+        const diagnosedAnswers: AssessmentAnswers = {
+          ...(details.answers ?? {}),
+          diagnosedT2dm: 'yes',
+          ...(details.ageOfOnset != null ? { ageAtDiagnosis: details.ageOfOnset } : {}),
+        }
+        setAnswersBulk(diagnosedAnswers)
+        setActiveRecord(record)
+        setEditingRecord(null)
+        setResultSavedState('saved')
+        navigate('/management')
+        return
+      }
+
+      if (details.result) {
+        loadRecordForViewing(
+          record,
+          details.answers ? { ...details.answers, diagnosedT2dm: 'no' } : { diagnosedT2dm: 'no' },
+          details.result,
+        )
+        navigate('/results')
+        return
+      }
+
+      setExpandedId(record.id)
+    } catch {
+      setActionError(t.dashboardActionFailed)
+    } finally {
+      setBusyRecordId(null)
+    }
+  }
 
   async function onSignOut() {
     await signOut()
@@ -263,8 +382,21 @@ export function UserDashboard() {
               {records.map((record) => {
                 const isEditing = editingId === record.id
                 const isExpanded = expandedId === record.id || isEditing
+                const isBusy = savingId === record.id || busyRecordId === record.id
                 const canMutate = Boolean(record.sourceTable && record.sourceId)
                 const title = record.label?.trim() || t.dashboardUntitled
+                const cached = detailsCache[record.id]
+                const previewAnswers = cached?.answers ?? null
+                const previewRows = previewAnswers
+                  ? getVisibleQuestions(previewAnswers)
+                      .filter((q) => q.id !== 'bmiConfirm')
+                      .map((q) => ({
+                        id: String(q.id),
+                        question: t.questions[q.questionKey],
+                        ...formatAnswerValue(q, previewAnswers, t),
+                      }))
+                      .filter((row) => row.state !== 'missing')
+                  : []
 
                 return (
                   <li key={record.id || record.created_at} className="user-dash__item">
@@ -303,10 +435,7 @@ export function UserDashboard() {
                               <Shield size={16} aria-hidden />
                               {t.dashboardRiskTier}
                             </span>
-                            <RiskBadge
-                              band={record.risk_tier}
-                              size="sm"
-                            >
+                            <RiskBadge band={record.risk_tier} size="sm">
                               {record.risk_tier && isRiskBand(record.risk_tier)
                                 ? t.bands[record.risk_tier]
                                 : (record.risk_tier ?? t.notSpecified)}
@@ -317,36 +446,65 @@ export function UserDashboard() {
                     </div>
 
                     <div className="user-dash__item-actions">
-                      <button
-                        type="button"
-                        className="user-dash__action"
-                        onClick={() =>
-                          setExpandedId((current) => (current === record.id ? null : record.id))
-                        }
-                      >
-                        {t.dashboardView}
-                      </button>
                       {canMutate ? (
                         <>
                           <button
                             type="button"
-                            className="user-dash__action"
-                            onClick={() => beginEdit(record)}
-                            disabled={savingId === record.id}
+                            className="user-dash__action user-dash__action--primary"
+                            onClick={() => void handleEditSurveyAnswers(record)}
+                            disabled={isBusy}
                           >
-                            <Pencil size={16} aria-hidden />
-                            {t.dashboardEdit}
+                            <FilePenLine size={16} aria-hidden />
+                            {t.dashboardEditAnswers}
                           </button>
                           <button
                             type="button"
-                            className="user-dash__action user-dash__action--danger"
-                            onClick={() => setPendingDelete(record)}
-                            disabled={savingId === record.id}
+                            className="user-dash__action"
+                            onClick={() => void handleViewFullReport(record)}
+                            disabled={isBusy}
                           >
-                            <Trash2 size={16} aria-hidden />
-                            {t.dashboardDelete}
+                            <Eye size={16} aria-hidden />
+                            {t.dashboardViewReport}
+                          </button>
+                          <button
+                            type="button"
+                            className="user-dash__action"
+                            onClick={() => beginEdit(record)}
+                            disabled={isBusy}
+                          >
+                            <Pencil size={16} aria-hidden />
+                            {t.dashboardEditMeta}
                           </button>
                         </>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="user-dash__action"
+                        onClick={() => void toggleDetails(record)}
+                        disabled={isBusy}
+                      >
+                        {isExpanded ? (
+                          <>
+                            <ChevronUp size={16} aria-hidden />
+                            {t.dashboardHideDetails}
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown size={16} aria-hidden />
+                            {t.dashboardDetails}
+                          </>
+                        )}
+                      </button>
+                      {canMutate ? (
+                        <button
+                          type="button"
+                          className="user-dash__action user-dash__action--danger"
+                          onClick={() => setPendingDelete(record)}
+                          disabled={isBusy}
+                        >
+                          <Trash2 size={16} aria-hidden />
+                          {t.dashboardDelete}
+                        </button>
                       ) : null}
                     </div>
 
@@ -403,6 +561,33 @@ export function UserDashboard() {
                               <span className="user-dash__label">{t.dashboardNotes}</span>
                               <span>{record.notes?.trim() || t.noNotes}</span>
                             </p>
+                            {busyRecordId === record.id && !cached ? (
+                              <p className="user-dash__status" role="status">
+                                <LoaderCircle size={16} className="user-dash__spin" aria-hidden />
+                                {t.dashboardLoadingAnswers}
+                              </p>
+                            ) : null}
+                            {record.pre_diagnosed && cached?.ageOfOnset != null ? (
+                              <p className="user-dash__notes">
+                                <span className="user-dash__label">{t.mgmtOnsetLabel}</span>
+                                <strong>{cached.ageOfOnset}</strong>
+                              </p>
+                            ) : null}
+                            {!record.pre_diagnosed && previewRows.length > 0 ? (
+                              <div className="user-dash__answers-preview">
+                                <p className="user-dash__answers-heading">
+                                  {t.dashboardAnswersPreview}
+                                </p>
+                                <dl className="user-dash__answers-grid">
+                                  {previewRows.map((row) => (
+                                    <div key={row.id} className="user-dash__answer-chip">
+                                      <dt>{row.question}</dt>
+                                      <dd>{row.value}</dd>
+                                    </div>
+                                  ))}
+                                </dl>
+                              </div>
+                            ) : null}
                           </>
                         )}
                       </div>
@@ -414,10 +599,17 @@ export function UserDashboard() {
           ) : null}
 
           <p className="user-dash__create-hint">{t.dashboardCreateHint}</p>
-          <Link className="user-dash__cta" to="/assessment">
+          <button
+            type="button"
+            className="user-dash__cta"
+            onClick={() => {
+              resetAssessment()
+              navigate('/assessment')
+            }}
+          >
             <ClipboardPlus size={20} aria-hidden />
             {t.dashboardNewAssessment}
-          </Link>
+          </button>
           <div className="user-dash__contact">
             <ContactSupport />
           </div>

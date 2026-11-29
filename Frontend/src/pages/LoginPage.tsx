@@ -1,27 +1,47 @@
-import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { LogIn } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Info, LogIn } from 'lucide-react'
 import { AuthNavBar } from '../components/AuthNavBar'
 import { GoogleSignInButton } from '../components/GoogleSignInButton'
 import { isGoogleSignInEnabled } from '../utils/googleAuth'
 import { PageBackground } from '../components/PageBackground'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage } from '../context/LanguageContext'
+import { getPendingGuestRedirectPath } from '../hooks/useCloudSave'
 import { authErrorMessage } from '../lib/authErrors'
+import { setCloudSaveConsent } from '../lib/cloudSaveConsent'
 import './AuthForm.css'
 
 export function LoginPage() {
   const { t } = useLanguage()
-  const { signIn, configured } = useAuth()
+  const { user, loading: authLoading, signIn, configured } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const redirectTarget = searchParams.get('redirect') || '/dashboard'
 
-  const [email, setEmail] = useState('')
+  const rawRedirect = searchParams.get('redirect')
+  const pendingPath = getPendingGuestRedirectPath()
+  const redirectTarget = rawRedirect || pendingPath || '/dashboard'
+  const isSavingResult =
+    rawRedirect === '/results' || rawRedirect === '/management' || Boolean(pendingPath)
+  const isExistingNotice = searchParams.get('existing') === '1'
+  const initialEmail = searchParams.get('email') || ''
+
+  const [email, setEmail] = useState(initialEmail)
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const passwordRef = useRef<HTMLInputElement>(null)
   const showGoogle = configured && isGoogleSignInEnabled()
+
+  useEffect(() => {
+    if (initialEmail) {
+      passwordRef.current?.focus()
+    }
+  }, [initialEmail])
+
+  if (!authLoading && user) {
+    return <Navigate to={redirectTarget} replace />
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -29,8 +49,11 @@ export function LoginPage() {
     setError('')
     try {
       if (!configured) throw new Error('Supabase is not configured. You can continue as guest.')
-      await signIn(email, password)
-      navigate(redirectTarget)
+      if (isSavingResult) {
+        setCloudSaveConsent('yes')
+      }
+      await signIn(email.trim(), password)
+      navigate(redirectTarget, { replace: true })
     } catch (err) {
       setError(authErrorMessage(err, t))
     } finally {
@@ -38,34 +61,63 @@ export function LoginPage() {
     }
   }
 
+  const backTo =
+    rawRedirect === '/results' || rawRedirect === '/management' ? rawRedirect : '/access'
+
   const registerLink =
     redirectTarget !== '/dashboard'
       ? `/register?redirect=${encodeURIComponent(redirectTarget)}`
       : '/register'
 
+  const bannerMessage = isExistingNotice
+    ? isSavingResult
+      ? t.loginExistingAccountBanner
+      : t.loginExistingPlainBanner
+    : isSavingResult
+      ? t.loginToSaveBanner
+      : null
+
   return (
     <PageBackground>
       <div className="auth-form-page">
-        <AuthNavBar backTo="/access" />
+        <AuthNavBar backTo={backTo} />
         <form className="auth-form" onSubmit={(e) => void onSubmit(e)}>
           <h1>
             <LogIn size={22} aria-hidden /> {t.accessSignIn}
           </h1>
+          {bannerMessage ? (
+            <div className="auth-form__banner" role="status">
+              <Info size={18} aria-hidden />
+              <span>{bannerMessage}</span>
+            </div>
+          ) : null}
           <label>
             {t.email}
-            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
           </label>
           <label>
             {t.password}
             <input
+              ref={passwordRef}
               type="password"
               required
               minLength={6}
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
           </label>
-          {error ? <p className="auth-form__error">{error}</p> : null}
+          {error ? (
+            <p className="auth-form__error" role="alert">
+              {error}
+            </p>
+          ) : null}
           <button type="submit" disabled={busy}>
             {busy ? t.signingIn : t.signInSubmit}
           </button>
@@ -74,7 +126,11 @@ export function LoginPage() {
               <div className="auth-form__divider">
                 <span>{t.authDividerOr}</span>
               </div>
-              <GoogleSignInButton />
+              <GoogleSignInButton
+                onBeforeClick={() => {
+                  if (isSavingResult) setCloudSaveConsent('yes')
+                }}
+              />
             </>
           ) : null}
           <p className="auth-form__links">

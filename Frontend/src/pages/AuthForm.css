@@ -70,6 +70,31 @@
   text-align: left;
 }
 
+.auth-form__banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  background: var(--color-primary-light);
+  border: 1px solid var(--color-primary-border);
+  color: var(--color-primary-dark);
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.auth-form__banner svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.auth-form__banner-link {
+  color: var(--color-primary-dark);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
 .auth-form__ok {
   color: var(--color-primary-dark);
   background: var(--color-primary-light);
