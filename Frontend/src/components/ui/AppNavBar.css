@@ -65,11 +65,23 @@
 .app-nav__btn {
   border: 1px solid var(--surface-card-border);
   background: rgba(255, 255, 255, 0.75);
-  color: var(--color-text-main);
+  color: var(--color-primary-dark);
   font: inherit;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .app-nav__btn:hover {
+  background: #fff;
+  border-color: var(--color-primary-border);
+  color: var(--color-primary);
+}
+
+.app-nav__btn--danger {
+  color: var(--color-text-main);
+}
+
+.app-nav__btn--danger:hover {
   border-color: var(--color-danger-border, #ffcdd2);
   color: var(--color-danger, #d32f2f);
   background: var(--color-danger-light, #ffebee);

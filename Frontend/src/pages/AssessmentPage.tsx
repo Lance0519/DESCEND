@@ -208,6 +208,10 @@ export function AssessmentPage() {
     }
   }, [user, editingRecord, urlPreset, answers.age, answers.sex, setAnswer])
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior })
+  }, [gate])
+
   const current = flow.current
 
   const currentDraft =
@@ -929,7 +933,11 @@ export function AssessmentPage() {
                   max={current.max}
                   step={current.step}
                   unit={current.unit}
+                  autoFocus
                   error={shownFieldError}
+                  onSubmit={() => {
+                    if (canProceed && !submitting) void handleNext()
+                  }}
                   onChange={(v) => {
                     setDraftNumbers((prev) => ({ ...prev, [current.id]: v }))
                     const code = validateNumberField(current, v)
@@ -955,6 +963,16 @@ export function AssessmentPage() {
                     {t.bmiLabel}: {bmi.toFixed(1)}
                   </p>
                   <p className="bmi-confirm__helper">{t.bmiHelper}</p>
+                  <button
+                    type="button"
+                    className="bmi-confirm__edit-btn"
+                    onClick={() => {
+                      const heightIdx = flow.visible.findIndex((q) => q.id === 'heightCm')
+                      if (heightIdx >= 0) setQuestionIndex(heightIdx)
+                    }}
+                  >
+                    {t.bmiGoBack}
+                  </button>
                 </div>
               ) : null}
 
@@ -970,7 +988,7 @@ export function AssessmentPage() {
             <button
               type="button"
               className="btn btn--ghost"
-              disabled={(flow.isFirst && !returnToReview) || submitting}
+              disabled={(flow.isFirst && !returnToReview && Boolean(editingRecord)) || submitting}
               onClick={() => {
                 cancel()
                 setPredictError(null)
@@ -979,6 +997,10 @@ export function AssessmentPage() {
                 if (returnToReview) {
                   setReturnToReview(false)
                   setGate('review')
+                  return
+                }
+                if (flow.isFirst) {
+                  setGate('diagnosis')
                   return
                 }
                 flow.goBack()

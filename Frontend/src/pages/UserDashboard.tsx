@@ -25,6 +25,7 @@ import { ContactSupport } from '../components/ContactSupport'
 import { PageBackground } from '../components/PageBackground'
 import { RiskBadge } from '../components/ui/RiskBadge'
 import { AppNavBar } from '../components/ui/AppNavBar'
+import { SessionLoader } from '../components/ui/SessionLoader'
 import { useAssessment } from '../context/AssessmentContext'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage } from '../context/LanguageContext'
@@ -291,7 +292,7 @@ export function UserDashboard() {
     if (expandedId === target.id) setExpandedId(null)
   }
 
-  if (authLoading) return null
+  if (authLoading) return <SessionLoader />
   if (!user) return <Navigate to="/access" replace />
 
   const greetingName = user.displayName || user.email || t.brand
@@ -315,7 +316,7 @@ export function UserDashboard() {
               ) : null}
               <button
                 type="button"
-                className="app-nav__link app-nav__btn"
+                className="app-nav__link app-nav__btn app-nav__btn--danger"
                 onClick={() => void onSignOut()}
               >
                 <LogOut size={16} aria-hidden />

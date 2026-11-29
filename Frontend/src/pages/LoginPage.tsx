@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
-import { Info, LogIn } from 'lucide-react'
+import { Eye, EyeOff, Info, LogIn } from 'lucide-react'
 import { AuthNavBar } from '../components/AuthNavBar'
 import { GoogleSignInButton } from '../components/GoogleSignInButton'
 import { isGoogleSignInEnabled } from '../utils/googleAuth'
@@ -28,6 +28,7 @@ export function LoginPage() {
 
   const [email, setEmail] = useState(initialEmail)
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const passwordRef = useRef<HTMLInputElement>(null)
@@ -103,15 +104,25 @@ export function LoginPage() {
           </label>
           <label>
             {t.password}
-            <input
-              ref={passwordRef}
-              type="password"
-              required
-              minLength={6}
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <div className="auth-form__password-wrap">
+              <input
+                ref={passwordRef}
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={6}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <button
+                type="button"
+                className="auth-form__password-toggle"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
+              </button>
+            </div>
           </label>
           {error ? (
             <p className="auth-form__error" role="alert">

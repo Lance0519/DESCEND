@@ -151,3 +151,9 @@ button:disabled {
 a {
   color: inherit;
 }
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

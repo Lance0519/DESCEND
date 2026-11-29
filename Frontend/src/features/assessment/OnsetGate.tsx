@@ -56,7 +56,9 @@ export function OnsetGate({
             min={1}
             max={90}
             step={1}
+            autoFocus
             error={error}
+            onSubmit={handleSubmit}
             onChange={(v) => {
               setOnsetAge(v)
               if (v === '') {

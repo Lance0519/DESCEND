@@ -3,6 +3,7 @@ import { LogIn, UserPlus, UserRound } from 'lucide-react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { AuthNavBar } from '../components/AuthNavBar'
 import { PageBackground } from '../components/PageBackground'
+import { SessionLoader } from '../components/ui/SessionLoader'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage } from '../context/LanguageContext'
 import './AccessPage.css'
@@ -12,7 +13,7 @@ export function AccessPage() {
   const { user, loading: authLoading, continueAsGuest } = useAuth()
   const navigate = useNavigate()
 
-  if (authLoading) return null
+  if (authLoading) return <SessionLoader />
   if (user) {
     return <Navigate to="/dashboard" replace />
   }

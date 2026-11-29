@@ -203,11 +203,44 @@
 }
 
 .auth-form__error {
-  color: var(--color-text-muted);
-  background: var(--color-bg-neutral);
-  padding: 0.65rem;
+  color: var(--color-danger-dark, #b71c1c);
+  background: var(--color-danger-light, #ffebee);
+  border: 1px solid var(--color-danger-border, #ffcdd2);
+  padding: 0.65rem 0.85rem;
   border-radius: 8px;
   font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.auth-form__password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.auth-form__password-wrap input {
+  padding-right: 2.85rem;
+}
+
+.auth-form__password-toggle {
+  position: absolute;
+  right: 0.35rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.auth-form__password-toggle:hover {
+  background: var(--color-bg-neutral);
+  color: var(--color-text-main);
 }
 
 .auth-form__links {

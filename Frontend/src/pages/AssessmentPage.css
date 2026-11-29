@@ -304,6 +304,24 @@
   color: var(--color-text-muted);
 }
 
+.bmi-confirm__edit-btn {
+  margin-top: 0.75rem;
+  min-height: 36px;
+  padding: 0 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-primary-border);
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--color-primary-dark);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bmi-confirm__edit-btn:hover {
+  background: #fff;
+  border-color: var(--color-primary);
+}
+
 .assessment-page__predict-error {
   margin-top: 1.25rem;
   padding: 1.25rem 1rem;

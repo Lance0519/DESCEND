@@ -44,19 +44,19 @@ export function DiagnosisGate({ toolbar, onYes, onNo }: DiagnosisGateProps) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
             <button
               type="button"
-              className="btn btn--primary"
-              onClick={onYes}
-              style={{ width: '100%', minHeight: '48px' }}
+              className="btn btn--ghost"
+              onClick={onNo}
+              style={{ width: '100%', minHeight: '52px', textAlign: 'left', padding: '0.75rem 1rem' }}
             >
-              {t.diagnosisGateYes}
+              {t.diagnosisGateNo}
             </button>
             <button
               type="button"
               className="btn btn--ghost"
-              onClick={onNo}
-              style={{ width: '100%', minHeight: '48px' }}
+              onClick={onYes}
+              style={{ width: '100%', minHeight: '52px', textAlign: 'left', padding: '0.75rem 1rem' }}
             >
-              {t.diagnosisGateNo}
+              {t.diagnosisGateYes}
             </button>
           </div>
         </div>

@@ -56,6 +56,7 @@ export function ResultsPage() {
   const navigate = useNavigate()
   const { status, setStatus, save, begin, accept, decline } = useCloudSave()
   const savedForUserRef = useRef<string | null>(null)
+  const [showRetakeConfirm, setShowRetakeConfirm] = useState(false)
 
   const [cachedPending] = useState(() => getPendingGuestResult())
 
@@ -390,10 +391,14 @@ export function ResultsPage() {
               type="button"
               className="results__secondary"
               onClick={() => {
-                clearDraft()
-                clearPendingGuestResult()
-                resetAssessment()
-                navigate('/assessment')
+                if (status === 'saved' || status === 'updated') {
+                  clearDraft()
+                  clearPendingGuestResult()
+                  resetAssessment()
+                  navigate('/assessment')
+                  return
+                }
+                setShowRetakeConfirm(true)
               }}
             >
               <RotateCcw size={18} aria-hidden />
@@ -416,6 +421,22 @@ export function ResultsPage() {
           onConfirm={() => {
             accept()
             void persist()
+          }}
+        />
+      ) : null}
+      {showRetakeConfirm ? (
+        <ConfirmDialog
+          title={t.confirmRetakeTitle}
+          text={t.confirmRetakeText}
+          confirmLabel={t.confirmContinue}
+          cancelLabel={t.confirmCancel}
+          onCancel={() => setShowRetakeConfirm(false)}
+          onConfirm={() => {
+            setShowRetakeConfirm(false)
+            clearDraft()
+            clearPendingGuestResult()
+            resetAssessment()
+            navigate('/assessment')
           }}
         />
       ) : null}

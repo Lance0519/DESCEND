@@ -60,14 +60,16 @@ export function ReviewSummary({ groups, missingIndex, onEdit }: ReviewSummaryPro
                     >
                       {row.value}
                     </span>
-                    <button
-                      type="button"
-                      className="review-summary__edit"
-                      aria-label={t.reviewEditAria.replace('{question}', row.question)}
-                      onClick={() => onEdit(row.index)}
-                    >
-                      {t.reviewEdit}
-                    </button>
+                    {row.id !== 'bmiConfirm' ? (
+                      <button
+                        type="button"
+                        className="review-summary__edit"
+                        aria-label={t.reviewEditAria.replace('{question}', row.question)}
+                        onClick={() => onEdit(row.index)}
+                      >
+                        {t.reviewEdit}
+                      </button>
+                    ) : null}
                   </dd>
                 </div>
               ))}

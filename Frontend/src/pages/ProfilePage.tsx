@@ -4,6 +4,7 @@ import { LayoutDashboard, LogOut, Save, Shield, UserRound } from 'lucide-react'
 import { ContactSupport } from '../components/ContactSupport'
 import { PageBackground } from '../components/PageBackground'
 import { AppNavBar } from '../components/ui/AppNavBar'
+import { SessionLoader } from '../components/ui/SessionLoader'
 import { persistProfileToSupabase } from '../api/admin'
 import { useAssessment } from '../context/AssessmentContext'
 import { useAuth } from '../context/AuthContext'
@@ -43,7 +44,7 @@ export function ProfilePage() {
     })
   }, [user, language])
 
-  if (loading) return null
+  if (loading) return <SessionLoader />
   if (!user) return <Navigate to="/access" replace />
   const signedIn = user
 
@@ -83,7 +84,7 @@ export function ProfilePage() {
           right={
             <button
               type="button"
-              className="app-nav__link app-nav__btn"
+              className="app-nav__link app-nav__btn app-nav__btn--danger"
               onClick={() => void signOut().then(() => navigate('/'))}
             >
               <LogOut size={16} aria-hidden />

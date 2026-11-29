@@ -49,7 +49,12 @@ export function LandingPage() {
 
           <div className="landing__disclaimers">
             <DisclaimerBox title={t.disclaimerTitle} text={t.disclaimerText} icon={Info} variant="neutral" />
-            <DisclaimerBox title={t.privacyTitle} text={t.privacyText} icon={ShieldCheck} variant="primary" />
+            <DisclaimerBox
+              title={t.privacyTitle}
+              text={user ? t.privacyTextAccount : t.privacyText}
+              icon={ShieldCheck}
+              variant="primary"
+            />
           </div>
 
           <ContactSupport />
