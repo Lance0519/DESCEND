@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Check, ClipboardList, FlaskConical, Pencil, X } from 'lucide-react'
+import { Check, ClipboardList, FlaskConical, Lock, Pencil, X } from 'lucide-react'
 import { ChoiceButtons } from '../components/ChoiceButtons'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { NumberInput } from '../components/NumberInput'
@@ -48,6 +48,7 @@ import {
   type PresetLoadMode,
 } from '../features/assessment/TestCasePickerModal'
 import { findTestCasePreset, type TestCasePreset } from '../data/testCasePresets'
+import { isTestCasesUnlocked, lockTestCases } from '../lib/testCaseAuth'
 import './AssessmentPage.css'
 
 type DiagnosisGateMode = 'diagnosis' | 'onset' | 'survey' | 'review'
@@ -72,9 +73,11 @@ function initialGate(
 function AssessmentToolbar({
   onHomeClick,
   onOpenTestCases,
+  testCasesUnlocked,
 }: {
   onHomeClick: () => void
   onOpenTestCases: () => void
+  testCasesUnlocked: boolean
 }) {
   const { t } = useLanguage()
   const { user } = useAuth()
@@ -89,9 +92,13 @@ function AssessmentToolbar({
             type="button"
             className="app-nav__link app-nav__btn"
             onClick={onOpenTestCases}
-            title={t.testCasesTitle}
+            title={testCasesUnlocked ? t.testCasesTitle : t.testCasesLockTitle}
           >
-            <FlaskConical size={15} aria-hidden />
+            {testCasesUnlocked ? (
+              <FlaskConical size={15} aria-hidden />
+            ) : (
+              <Lock size={14} aria-hidden />
+            )}
             {t.testCasesBtn}
           </button>
           {user ? (
@@ -139,14 +146,18 @@ export function AssessmentPage() {
   const requestedMode = searchParams.get('mode')
   const cameFrom = searchParams.get('from')
   const urlPreset = useMemo(() => findTestCasePreset(searchParams.get('tc')), [searchParams])
+  const [testCasesUnlocked, setTestCasesUnlocked] = useState(() => isTestCasesUnlocked())
+  const allowedUrlPreset = testCasesUnlocked ? urlPreset : undefined
 
   const [submitting, setSubmitting] = useState(false)
   const [draftNumbers, setDraftNumbers] = useState<Record<string, number | ''>>({})
-  const [showTestCases, setShowTestCases] = useState(false)
-  const [activePresetId, setActivePresetId] = useState<string | null>(() => urlPreset?.id ?? null)
+  const [showTestCases, setShowTestCases] = useState(() => Boolean(urlPreset && !isTestCasesUnlocked()))
+  const [activePresetId, setActivePresetId] = useState<string | null>(
+    () => allowedUrlPreset?.id ?? null,
+  )
   const [showResume, setShowResume] = useState(
     () =>
-      !urlPreset &&
+      !allowedUrlPreset &&
       !editingRecord &&
       requestedMode !== 'review' &&
       requestedMode !== 'onset' &&
@@ -157,8 +168,8 @@ export function AssessmentPage() {
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [attemptedNext, setAttemptedNext] = useState(false)
   const [gate, setGate] = useState<DiagnosisGateMode>(() => {
-    if (urlPreset) {
-      return urlPreset.answers.diagnosedT2dm === 'yes' ? 'onset' : 'review'
+    if (allowedUrlPreset) {
+      return allowedUrlPreset.answers.diagnosedT2dm === 'yes' ? 'onset' : 'review'
     }
     return initialGate(
       answers,
@@ -168,8 +179,8 @@ export function AssessmentPage() {
     )
   })
   const [onsetAge, setOnsetAge] = useState<number | ''>(() => {
-    if (urlPreset && typeof urlPreset.answers.ageAtDiagnosis === 'number') {
-      return urlPreset.answers.ageAtDiagnosis
+    if (allowedUrlPreset && typeof allowedUrlPreset.answers.ageAtDiagnosis === 'number') {
+      return allowedUrlPreset.answers.ageAtDiagnosis
     }
     return typeof answers.ageAtDiagnosis === 'number' ? answers.ageAtDiagnosis : ''
   })
@@ -180,15 +191,15 @@ export function AssessmentPage() {
 
   const appliedUrlPreset = useRef<string | null>(null)
   useEffect(() => {
-    if (!urlPreset || appliedUrlPreset.current === urlPreset.id) return
-    appliedUrlPreset.current = urlPreset.id
-    setAnswersBulk({ ...urlPreset.answers })
+    if (!allowedUrlPreset || appliedUrlPreset.current === allowedUrlPreset.id) return
+    appliedUrlPreset.current = allowedUrlPreset.id
+    setAnswersBulk({ ...allowedUrlPreset.answers })
     setEditingRecord(null)
     setActiveRecord(null)
     setResultSavedState('unsaved')
     setQuestionIndex(0)
   }, [
-    urlPreset,
+    allowedUrlPreset,
     setAnswersBulk,
     setEditingRecord,
     setActiveRecord,
@@ -198,7 +209,7 @@ export function AssessmentPage() {
 
   const appliedUserPrefs = useRef(false)
   useEffect(() => {
-    if (!user || appliedUserPrefs.current || editingRecord || urlPreset) return
+    if (!user || appliedUserPrefs.current || editingRecord || allowedUrlPreset) return
     appliedUserPrefs.current = true
     if (answers.age == null && user.preferredAge != null) {
       setAnswer('age', user.preferredAge)
@@ -206,7 +217,7 @@ export function AssessmentPage() {
     if (!answers.sex && (user.preferredSex === 'male' || user.preferredSex === 'female')) {
       setAnswer('sex', user.preferredSex)
     }
-  }, [user, editingRecord, urlPreset, answers.age, answers.sex, setAnswer])
+  }, [user, editingRecord, allowedUrlPreset, answers.age, answers.sex, setAnswer])
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior })
@@ -367,14 +378,29 @@ export function AssessmentPage() {
     <AssessmentToolbar
       onHomeClick={onHomeRequest}
       onOpenTestCases={() => setShowTestCases(true)}
+      testCasesUnlocked={testCasesUnlocked}
     />
   )
 
   const testCaseModal = (
     <TestCasePickerModal
       open={showTestCases}
+      unlocked={testCasesUnlocked}
       activePresetId={activePresetId}
       onClose={() => setShowTestCases(false)}
+      onUnlocked={() => {
+        setTestCasesUnlocked(true)
+        if (urlPreset) {
+          appliedUrlPreset.current = urlPreset.id
+          handleLoadPreset(urlPreset, 'review')
+        }
+      }}
+      onLock={() => {
+        lockTestCases()
+        setTestCasesUnlocked(false)
+        setActivePresetId(null)
+        setShowTestCases(false)
+      }}
       onSelect={handleLoadPreset}
     />
   )
