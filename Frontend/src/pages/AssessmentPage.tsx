@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Check, ClipboardList, Pencil, X } from 'lucide-react'
+import { Check, ClipboardList, FlaskConical, Pencil, X } from 'lucide-react'
 import { ChoiceButtons } from '../components/ChoiceButtons'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { NumberInput } from '../components/NumberInput'
@@ -43,6 +43,11 @@ import { mockScore } from '../utils/mockScore'
 import { DiagnosisGate } from '../features/assessment/DiagnosisGate'
 import { OnsetGate } from '../features/assessment/OnsetGate'
 import { ResumeModal } from '../features/assessment/ResumeModal'
+import {
+  TestCasePickerModal,
+  type PresetLoadMode,
+} from '../features/assessment/TestCasePickerModal'
+import { findTestCasePreset, type TestCasePreset } from '../data/testCasePresets'
 import './AssessmentPage.css'
 
 type DiagnosisGateMode = 'diagnosis' | 'onset' | 'survey' | 'review'
@@ -64,7 +69,13 @@ function initialGate(
   return 'diagnosis'
 }
 
-function AssessmentToolbar({ onHomeClick }: { onHomeClick: () => void }) {
+function AssessmentToolbar({
+  onHomeClick,
+  onOpenTestCases,
+}: {
+  onHomeClick: () => void
+  onOpenTestCases: () => void
+}) {
   const { t } = useLanguage()
   const { user } = useAuth()
 
@@ -73,20 +84,31 @@ function AssessmentToolbar({ onHomeClick }: { onHomeClick: () => void }) {
       showHome={true}
       onHomeClick={onHomeClick}
       right={
-        user ? (
-          <>
-            <Link to="/dashboard" className="app-nav__link">
-              {t.dashboardNav}
+        <>
+          <button
+            type="button"
+            className="app-nav__link app-nav__btn"
+            onClick={onOpenTestCases}
+            title={t.testCasesTitle}
+          >
+            <FlaskConical size={15} aria-hidden />
+            {t.testCasesBtn}
+          </button>
+          {user ? (
+            <>
+              <Link to="/dashboard" className="app-nav__link">
+                {t.dashboardNav}
+              </Link>
+              <Link to="/account" className="app-nav__link">
+                {t.accountNav}
+              </Link>
+            </>
+          ) : (
+            <Link to="/login?redirect=/assessment" className="app-nav__link">
+              {t.accessSignIn}
             </Link>
-            <Link to="/account" className="app-nav__link">
-              {t.accountNav}
-            </Link>
-          </>
-        ) : (
-          <Link to="/login?redirect=/assessment" className="app-nav__link">
-            {t.accessSignIn}
-          </Link>
-        )
+          )}
+        </>
       }
     />
   )
@@ -98,6 +120,7 @@ export function AssessmentPage() {
   const {
     answers,
     setAnswer,
+    setAnswersBulk,
     setResult,
     questionIndex,
     setQuestionIndex,
@@ -115,11 +138,15 @@ export function AssessmentPage() {
 
   const requestedMode = searchParams.get('mode')
   const cameFrom = searchParams.get('from')
+  const urlPreset = useMemo(() => findTestCasePreset(searchParams.get('tc')), [searchParams])
 
   const [submitting, setSubmitting] = useState(false)
   const [draftNumbers, setDraftNumbers] = useState<Record<string, number | ''>>({})
+  const [showTestCases, setShowTestCases] = useState(false)
+  const [activePresetId, setActivePresetId] = useState<string | null>(() => urlPreset?.id ?? null)
   const [showResume, setShowResume] = useState(
     () =>
+      !urlPreset &&
       !editingRecord &&
       requestedMode !== 'review' &&
       requestedMode !== 'onset' &&
@@ -129,20 +156,49 @@ export function AssessmentPage() {
   const [predictError, setPredictError] = useState<string | null>(null)
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [attemptedNext, setAttemptedNext] = useState(false)
-  const [gate, setGate] = useState<DiagnosisGateMode>(() =>
-    initialGate(answers, requestedMode, Boolean(editingRecord), Boolean(editingRecord?.pre_diagnosed)),
-  )
-  const [onsetAge, setOnsetAge] = useState<number | ''>(
-    typeof answers.ageAtDiagnosis === 'number' ? answers.ageAtDiagnosis : '',
-  )
+  const [gate, setGate] = useState<DiagnosisGateMode>(() => {
+    if (urlPreset) {
+      return urlPreset.answers.diagnosedT2dm === 'yes' ? 'onset' : 'review'
+    }
+    return initialGate(
+      answers,
+      requestedMode,
+      Boolean(editingRecord),
+      Boolean(editingRecord?.pre_diagnosed),
+    )
+  })
+  const [onsetAge, setOnsetAge] = useState<number | ''>(() => {
+    if (urlPreset && typeof urlPreset.answers.ageAtDiagnosis === 'number') {
+      return urlPreset.answers.ageAtDiagnosis
+    }
+    return typeof answers.ageAtDiagnosis === 'number' ? answers.ageAtDiagnosis : ''
+  })
   const [gateSubmitting, setGateSubmitting] = useState(false)
   const [returnToReview, setReturnToReview] = useState(false)
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false)
   const resumeIndexRef = useRef<number>(questionIndex)
 
+  const appliedUrlPreset = useRef<string | null>(null)
+  useEffect(() => {
+    if (!urlPreset || appliedUrlPreset.current === urlPreset.id) return
+    appliedUrlPreset.current = urlPreset.id
+    setAnswersBulk({ ...urlPreset.answers })
+    setEditingRecord(null)
+    setActiveRecord(null)
+    setResultSavedState('unsaved')
+    setQuestionIndex(0)
+  }, [
+    urlPreset,
+    setAnswersBulk,
+    setEditingRecord,
+    setActiveRecord,
+    setResultSavedState,
+    setQuestionIndex,
+  ])
+
   const appliedUserPrefs = useRef(false)
   useEffect(() => {
-    if (!user || appliedUserPrefs.current || editingRecord) return
+    if (!user || appliedUserPrefs.current || editingRecord || urlPreset) return
     appliedUserPrefs.current = true
     if (answers.age == null && user.preferredAge != null) {
       setAnswer('age', user.preferredAge)
@@ -150,7 +206,7 @@ export function AssessmentPage() {
     if (!answers.sex && (user.preferredSex === 'male' || user.preferredSex === 'female')) {
       setAnswer('sex', user.preferredSex)
     }
-  }, [user, editingRecord, answers.age, answers.sex, setAnswer])
+  }, [user, editingRecord, urlPreset, answers.age, answers.sex, setAnswer])
 
   const current = flow.current
 
@@ -255,114 +311,194 @@ export function AssessmentPage() {
     </div>
   ) : null
 
+  function handleLoadPreset(preset: TestCasePreset, mode: PresetLoadMode) {
+    cancel()
+    setAnswersBulk({ ...preset.answers })
+    setEditingRecord(null)
+    setActiveRecord(null)
+    setResultSavedState('unsaved')
+    setDraftNumbers({})
+    setPredictError(null)
+    setFieldError(null)
+    setAttemptedNext(false)
+    setShowResume(false)
+    setReturnToReview(false)
+    setQuestionIndex(0)
+    resumeIndexRef.current = 0
+    setActivePresetId(preset.id)
+    setShowTestCases(false)
+
+    if (preset.answers.diagnosedT2dm === 'yes') {
+      setOnsetAge(typeof preset.answers.ageAtDiagnosis === 'number' ? preset.answers.ageAtDiagnosis : '')
+      setGate('onset')
+      return
+    }
+    setOnsetAge('')
+    setGate(mode === 'survey' ? 'survey' : 'review')
+  }
+
+  const activePreset = activePresetId ? findTestCasePreset(activePresetId) : undefined
+
+  const activePresetBanner = activePreset ? (
+    <div className="assessment-page__preset-banner" role="status">
+      <div className="assessment-page__preset-copy">
+        <strong>
+          <FlaskConical size={15} aria-hidden />
+          {t.testCasesActiveBadge}: {activePreset.id} —{' '}
+          {language === 'tl' ? activePreset.titleTl : activePreset.titleEn}
+        </strong>
+        <span>{language === 'tl' ? activePreset.summaryTl : activePreset.summaryEn}</span>
+      </div>
+      <button
+        type="button"
+        className="assessment-page__saved-edit-cancel"
+        onClick={() => setShowTestCases(true)}
+      >
+        {t.testCasesSwitch}
+      </button>
+    </div>
+  ) : null
+
+  const toolbarElement = (
+    <AssessmentToolbar
+      onHomeClick={onHomeRequest}
+      onOpenTestCases={() => setShowTestCases(true)}
+    />
+  )
+
+  const testCaseModal = (
+    <TestCasePickerModal
+      open={showTestCases}
+      activePresetId={activePresetId}
+      onClose={() => setShowTestCases(false)}
+      onSelect={handleLoadPreset}
+    />
+  )
+
   if (showResume) {
     return (
-      <ResumeModal
-        toolbar={<AssessmentToolbar onHomeClick={onHomeRequest} />}
-        onResume={() => {
-          setShowResume(false)
-          if (answers.diagnosedT2dm === 'yes' && answers.ageAtDiagnosis != null) {
-            navigate('/management', { replace: true })
-            return
-          }
-          setGate(initialGate(answers, null, false, false))
-        }}
-        onStartOver={() => {
-          resetAssessment()
-          setGate('diagnosis')
-          setOnsetAge('')
-          setShowResume(false)
-        }}
-      />
+      <>
+        <ResumeModal
+          toolbar={toolbarElement}
+          onResume={() => {
+            setShowResume(false)
+            if (answers.diagnosedT2dm === 'yes' && answers.ageAtDiagnosis != null) {
+              navigate('/management', { replace: true })
+              return
+            }
+            setGate(initialGate(answers, null, false, false))
+          }}
+          onStartOver={() => {
+            resetAssessment()
+            setActivePresetId(null)
+            setGate('diagnosis')
+            setOnsetAge('')
+            setShowResume(false)
+          }}
+        />
+        {testCaseModal}
+      </>
     )
   }
 
   if (gate === 'diagnosis') {
     return (
-      <DiagnosisGate
-        toolbar={<AssessmentToolbar onHomeClick={onHomeRequest} />}
-        onYes={() => {
-          setAnswer('diagnosedT2dm', 'yes')
-          setGate('onset')
-        }}
-        onNo={() => {
-          setAnswer('diagnosedT2dm', 'no')
-          setAnswer('ageAtDiagnosis', undefined as never)
-          setQuestionIndex(0)
-          setGate('survey')
-        }}
-      />
+      <>
+        <DiagnosisGate
+          toolbar={toolbarElement}
+          onYes={() => {
+            setAnswer('diagnosedT2dm', 'yes')
+            setGate('onset')
+          }}
+          onNo={() => {
+            setAnswer('diagnosedT2dm', 'no')
+            setAnswer('ageAtDiagnosis', undefined as never)
+            setQuestionIndex(0)
+            setGate('survey')
+          }}
+        />
+        {testCaseModal}
+      </>
     )
   }
 
   if (gate === 'onset') {
     return (
-      <OnsetGate
-        toolbar={<AssessmentToolbar onHomeClick={onHomeRequest} />}
-        banner={editingSavedBanner}
-        submitLabel={editingRecord ? t.editingSavedOnsetConfirm : undefined}
-        initialAge={onsetAge}
-        submitting={gateSubmitting}
-        onBack={() => {
-          if (editingRecord || cameFrom === 'management') {
-            cancelSavedEditing()
-          } else {
-            setGate('diagnosis')
+      <>
+        <OnsetGate
+          key={activePresetId ?? 'onset'}
+          toolbar={toolbarElement}
+          banner={
+            <>
+              {editingSavedBanner}
+              {activePresetBanner}
+            </>
           }
-        }}
-        onSubmit={async (age) => {
-          setGateSubmitting(true)
-          setOnsetAge(age)
-          const diagnosedAnswers: AssessmentAnswers = {
-            ...answers,
-            diagnosedT2dm: 'yes',
-            ageAtDiagnosis: age,
-          }
-          setAnswer('diagnosedT2dm', 'yes')
-          setAnswer('ageAtDiagnosis', age)
-          try {
-            await estimateAssessment(mapDiagnosedPayload(age))
-          } catch {
-            // Local management path proceeds even if remote save fails
-          }
-
-          if (editingRecord && user) {
-            const ok = await updateAssessmentRecordSurvey(user.id, editingRecord, {
-              answers: diagnosedAnswers,
-              result: null,
-              riskScore: null,
-              riskTier: null,
-              preDiagnosed: true,
-              ageOfOnset: age,
-            })
-            setActiveRecord({ ...editingRecord, age_of_onset: age })
-            setEditingRecord(null)
-            setResultSavedState(ok ? 'updated' : 'unsaved')
-          } else if (user) {
-            const saved = await persistAssessmentRecord({
-              userId: user.id,
-              riskScore: null,
-              riskTier: null,
-              preDiagnosed: true,
-              ageOfOnset: age,
-              answers: diagnosedAnswers,
-            })
-            if (saved.record) setActiveRecord(saved.record)
-            setResultSavedState(saved.ok ? 'saved' : 'unsaved')
-          } else {
-            cachePendingGuestResult(diagnosedAnswers, null, null, null, {
-              kind: 'management',
-              preDiagnosed: true,
+          submitLabel={editingRecord ? t.editingSavedOnsetConfirm : undefined}
+          initialAge={onsetAge}
+          submitting={gateSubmitting}
+          onBack={() => {
+            if (editingRecord || cameFrom === 'management') {
+              cancelSavedEditing()
+            } else {
+              setGate('diagnosis')
+            }
+          }}
+          onSubmit={async (age) => {
+            setGateSubmitting(true)
+            setOnsetAge(age)
+            const diagnosedAnswers: AssessmentAnswers = {
+              ...answers,
+              diagnosedT2dm: 'yes',
               ageAtDiagnosis: age,
-            })
-            setResultSavedState('unsaved')
-          }
+            }
+            setAnswer('diagnosedT2dm', 'yes')
+            setAnswer('ageAtDiagnosis', age)
+            try {
+              await estimateAssessment(mapDiagnosedPayload(age))
+            } catch {
+              // Local management path proceeds even if remote save fails
+            }
 
-          clearDraft()
-          navigate('/management', { replace: true })
-          setGateSubmitting(false)
-        }}
-      />
+            if (editingRecord && user) {
+              const ok = await updateAssessmentRecordSurvey(user.id, editingRecord, {
+                answers: diagnosedAnswers,
+                result: null,
+                riskScore: null,
+                riskTier: null,
+                preDiagnosed: true,
+                ageOfOnset: age,
+              })
+              setActiveRecord({ ...editingRecord, age_of_onset: age })
+              setEditingRecord(null)
+              setResultSavedState(ok ? 'updated' : 'unsaved')
+            } else if (user) {
+              const saved = await persistAssessmentRecord({
+                userId: user.id,
+                riskScore: null,
+                riskTier: null,
+                preDiagnosed: true,
+                ageOfOnset: age,
+                answers: diagnosedAnswers,
+              })
+              if (saved.record) setActiveRecord(saved.record)
+              setResultSavedState(saved.ok ? 'saved' : 'unsaved')
+            } else {
+              cachePendingGuestResult(diagnosedAnswers, null, null, null, {
+                kind: 'management',
+                preDiagnosed: true,
+                ageAtDiagnosis: age,
+              })
+              setResultSavedState('unsaved')
+            }
+
+            clearDraft()
+            navigate('/management', { replace: true })
+            setGateSubmitting(false)
+          }}
+        />
+        {testCaseModal}
+      </>
     )
   }
 
@@ -371,9 +507,10 @@ export function AssessmentPage() {
       <PageBackground>
         <div className="assessment-page">
           <ProgressBar current={flow.total - 1} total={flow.total} label={t.progress} />
-          <AssessmentToolbar onHomeClick={onHomeRequest} />
+          {toolbarElement}
           <div className="assessment-page__content">
             {editingSavedBanner}
+            {activePresetBanner}
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -446,6 +583,7 @@ export function AssessmentPage() {
             }}
           />
         ) : null}
+        {testCaseModal}
       </PageBackground>
     )
   }
@@ -725,9 +863,10 @@ export function AssessmentPage() {
     <PageBackground>
       <div className="assessment-page">
         <ProgressBar current={flow.index} total={flow.total} label={t.progress} />
-        <AssessmentToolbar onHomeClick={onHomeRequest} />
+        {toolbarElement}
         <div className="assessment-page__content">
           {editingSavedBanner}
+          {activePresetBanner}
           {!returnToReview && answeredCount > 0 ? (
             <div className="assessment-page__quick-bar">
               <button
@@ -892,6 +1031,7 @@ export function AssessmentPage() {
           }}
         />
       ) : null}
+      {testCaseModal}
     </PageBackground>
   )
 }
