@@ -21,3 +21,7 @@ Backend/venv/
 *.log
 .vercel/
 .netlify/
+
+# Keep internal thesis docs and Supabase SQL migrations local-only
+supabase/
+docs/*.md

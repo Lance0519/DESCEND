@@ -9,10 +9,10 @@
 [![Live Website](https://img.shields.io/badge/Live_Site-descendt2dm.me-1b5e20?style=for-the-badge&logo=netlify&logoColor=white)](https://descendt2dm.me/)
 [![Frontend](https://img.shields.io/badge/Frontend-React_19_+_Vite_+_TS-0ea5e9?style=for-the-badge&logo=react&logoColor=white)](Frontend/)
 [![Backend](https://img.shields.io/badge/Backend-Flask_3.1_+_scikit--learn-111827?style=for-the-badge&logo=flask&logoColor=white)](Backend/)
-[![Database](https://img.shields.io/badge/Database_&_Auth-Supabase-3ecf8e?style=for-the-badge&logo=supabase&logoColor=white)](supabase/migrations/)
-[![Model ROC-AUC](https://img.shields.io/badge/ExtraTrees_ROC--AUC-0.9545-2e7d32?style=for-the-badge)](docs/DEFENSE_QUICK_REFERENCE_METRICS_AND_MODEL.md)
+[![Database](https://img.shields.io/badge/Database_&_Auth-Supabase-3ecf8e?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
+[![Model ROC-AUC](https://img.shields.io/badge/ExtraTrees_ROC--AUC-0.9545-2e7d32?style=for-the-badge)](#machine-learning-pipeline--validation)
 
-[Live Preview](#live-website-snapshot) · [Key Features](#key-features) · [ML Model & Validation](#machine-learning-pipeline--validation) · [Architecture](#architecture--tech-stack) · [Local Setup](#local-development) · [API](#api-overview) · [Documentation](#documentation-index)
+[Live Preview](#live-website-snapshot) · [Key Features](#key-features) · [ML Model & Validation](#machine-learning-pipeline--validation) · [Architecture](#architecture--tech-stack) · [Local Setup](#local-development) · [API](#api-overview)
 
 </div>
 
@@ -60,7 +60,7 @@ Visit the deployed web application at **[https://descendt2dm.me/](https://descen
 
 ## Machine Learning Pipeline & Validation
 
-Undiagnosed assessments follow a multi-stage transparent scoring pipeline documented in [docs/RISK_SCORING.md](docs/RISK_SCORING.md) and [docs/CALCULATION_README.md](docs/CALCULATION_README.md):
+Undiagnosed assessments follow a multi-stage transparent scoring pipeline:
 
 ```text
 Survey Inputs ─▶ Feature Engineering (14 features) ─▶ Calibrated ExtraTrees (400 trees)
@@ -83,7 +83,7 @@ Evaluated using 5-fold stratified cross-validation (`StratifiedKFold`, seed `42`
 | **F1-Score** | **84.84%** | Harmonic balance of precision and recall |
 | **Accuracy** | **88.61%** | Overall pooled classification accuracy |
 
-> For full fold-by-fold tables, hyperparameter rationale (`n_estimators=400`, `max_depth=6`, `min_samples_leaf=3`, `class_weight='balanced'`, Platt sigmoid calibration), and TRIPOD/STARD references, see [docs/THESIS_MANUSCRIPT_5FOLD_CV_ANALYSIS.md](docs/THESIS_MANUSCRIPT_5FOLD_CV_ANALYSIS.md) and [docs/DEFENSE_QUICK_REFERENCE_METRICS_AND_MODEL.md](docs/DEFENSE_QUICK_REFERENCE_METRICS_AND_MODEL.md).
+> Model configuration: `ExtraTreesClassifier` (`n_estimators=400`, `max_depth=6`, `min_samples_leaf=3`, `class_weight='balanced'`) wrapped in Platt sigmoid probability calibration (`CalibratedClassifierCV`).
 
 ---
 
@@ -101,7 +101,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- |
 | **Frontend** | React 19, TypeScript, Vite 8, React Router 7, Chart.js, Framer Motion | Netlify (`Frontend/`) | [https://descendt2dm.me](https://descendt2dm.me/) |
 | **Backend API** | Python ≥ 3.11, Flask 3.1, SQLAlchemy 2, scikit-learn 1.5.2, NetworkX | Vercel (`Backend/`) | [https://descendt2dm.vercel.app/api/health](https://descendt2dm.vercel.app/api/health) |
-| **Database & Auth** | Supabase PostgreSQL with Row-Level Security (RLS) + Resend SMTP | Supabase (`supabase/migrations/`) | Managed via Supabase |
+| **Database & Auth** | Supabase PostgreSQL with Row-Level Security (RLS) + Resend SMTP | Managed via Supabase | Managed via Supabase |
 
 ---
 
@@ -126,13 +126,10 @@ DESCEND/
 │   ├── run.py                 # Local development server entrypoint
 │   ├── train.py               # Standalone CLI model training entrypoint
 │   └── .env.example
-├── supabase/
-│   └── migrations/            # Ordered SQL migrations (001–010: schema, RLS, roles, audit logs, consent)
 ├── scripts/
 │   └── start-backend.ps1      # Windows PowerShell helper to launch the local Flask server
 ├── docs/
-│   ├── assets/                # Website screenshots embedded in this README
-│   └── *.md                   # Clinical rationale, scoring formulas, CV analysis, deployment guides
+│   └── assets/                # Website screenshots embedded in this README
 └── netlify.toml               # Netlify build & SPA redirect configuration (Node 22)
 ```
 
@@ -147,7 +144,7 @@ DESCEND/
 
 ### 1. Configure Environment Variables
 
-Copy the example environment files and populate your local values (full setup details are in [docs/DEPLOY.md](docs/DEPLOY.md)):
+Copy the example environment files and populate your local values:
 
 ```bash
 cp Frontend/.env.example Frontend/.env.local
@@ -208,29 +205,3 @@ All Flask routes are mounted under `/api`:
 | `GET / PATCH /api/profile` | Fetch or update authenticated user profile; `GET /api/profile/history` & `POST /api/profile/history/save` |
 | `POST /api/auth/*` | Local/legacy auth endpoints (`register`, `login`, `forgot-password`, `reset-password`, `change-password`, `GET /me`) |
 | `GET / PATCH / POST /api/admin/*` | Admin overview, CSV export, user role/status management, model evaluation metrics, and artifact upload |
-
----
-
-## Documentation Index
-
-### Clinical & Scoring Methodology
-- [Risk Scoring Pipeline & Soft Adjustments](docs/RISK_SCORING.md)
-- [Risk Indicator Calculation Formulas](docs/CALCULATION_README.md)
-- [Clinician Factor Percentages (Endocrinology Handout)](docs/CLINICIAN_FACTOR_PERCENTAGES.md)
-- [T1D vs. T2D Clinical & System Rationale](docs/T1D_VS_T2D_CLINICAL_RATIONALE.md)
-- [Survey Review Step Plan](docs/SURVEY_REVIEW_STEP_PLAN.md)
-- [Informed Consent & WHO Google Form Alignment](docs/INFORMED_CONSENT_WHO_GFORM.md)
-
-### Data, Machine Learning & Thesis Defense
-- [Thesis Defense Quick-Reference: Metrics & Model Architecture](docs/DEFENSE_QUICK_REFERENCE_METRICS_AND_MODEL.md)
-- [5-Fold Cross-Validation & Confusion Matrix Manuscript Reference](docs/THESIS_MANUSCRIPT_5FOLD_CV_ANALYSIS.md)
-- [ExtraTrees Defense Q&A: Critiques & Counters](docs/EXTRATREES_DEFENSE_ATTACKS_AND_COUNTERS.md)
-- [ML Validation & Documentation Plan](docs/ML_VALIDATION_AND_DOCUMENTATION_PLAN.md)
-- [Survey Data Cleaning for Training](docs/DATA_CLEANING.md)
-- [Google Form Field Inventory](docs/GOOGLE_FORM_FIELD_INVENTORY.md)
-
-### Deployment & Infrastructure
-- [Full Deployment Guide (GitHub → Supabase + Vercel + Netlify)](docs/DEPLOY.md)
-- [Custom Domain Setup: `descendt2dm.me` (Namecheap)](docs/CUSTOM_DOMAIN.md)
-- [Google Sign-In (Supabase OAuth) Setup & Troubleshooting](docs/GOOGLE_SIGNIN.md)
-- [Resend Email Confirmation (Supabase SMTP)](docs/RESEND_EMAIL.md)
