@@ -11,8 +11,9 @@
 [![Backend](https://img.shields.io/badge/Backend-Flask_3.1_+_scikit--learn-111827?style=for-the-badge&logo=flask&logoColor=white)](Backend/)
 [![Database](https://img.shields.io/badge/Database_&_Auth-Supabase-3ecf8e?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
 [![Model ROC-AUC](https://img.shields.io/badge/ExtraTrees_ROC--AUC-0.9545-2e7d32?style=for-the-badge)](#machine-learning-pipeline--validation)
+[![License](https://img.shields.io/badge/License-All_Rights_Reserved-374151?style=for-the-badge)](LICENSE)
 
-[Live Preview](#live-website-snapshot) · [Key Features](#key-features) · [ML Model & Validation](#machine-learning-pipeline--validation) · [Architecture](#architecture--tech-stack) · [Local Setup](#local-development) · [API](#api-overview)
+[Live Preview](#live-website-snapshot) · [Key Features](#key-features) · [ML Model & Validation](#machine-learning-pipeline--validation) · [Architecture](#architecture--tech-stack) · [Local Setup](#local-development) · [API](#api-overview) · [License](#license)
 
 </div>
 
@@ -130,6 +131,7 @@ DESCEND/
 │   └── start-backend.ps1      # Windows PowerShell helper to launch the local Flask server
 ├── docs/
 │   └── assets/                # Website screenshots embedded in this README
+├── LICENSE                    # Proprietary All Rights Reserved copyright notice
 └── netlify.toml               # Netlify build & SPA redirect configuration (Node 22)
 ```
 
@@ -205,3 +207,11 @@ All Flask routes are mounted under `/api`:
 | `GET / PATCH /api/profile` | Fetch or update authenticated user profile; `GET /api/profile/history` & `POST /api/profile/history/save` |
 | `POST /api/auth/*` | Local/legacy auth endpoints (`register`, `login`, `forgot-password`, `reset-password`, `change-password`, `GET /me`) |
 | `GET / PATCH / POST /api/admin/*` | Admin overview, CSV export, user role/status management, model evaluation metrics, and artifact upload |
+
+---
+
+## License
+
+Copyright © 2026 **Justine Lance Martin** ([@Lance0519](https://github.com/Lance0519)). **All Rights Reserved.**
+
+This repository and its contents are proprietary. Unauthorized copying, modification, redistribution, or commercial use of any part of this project without prior explicit written permission from the author is strictly prohibited. See the [LICENSE](LICENSE) file for full details.
